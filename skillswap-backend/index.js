@@ -87,7 +87,15 @@ if (localDemo) {
 } else {
   app.get('/', (req, res) => res.send('SkillBridge API is running!'));
 }
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await db.query('SELECT 1');
+    res.json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
+});
 app.get('/api/online-users', require('./middleware/auth'), (req, res) => {
   res.json({ onlineUserIds: Array.from(onlineUsers.keys()) });
 });

@@ -2,7 +2,7 @@
 
 **Find someone who can teach what you want to learn, and offer a skill in return.** Aarav knows React and wants to learn Figma. Priya knows Figma and wants to learn React. SkillBridge explains the match, lets them plan a session and keeps their conversation and reviews together.
 
-[Quick start](#run-the-app-locally) · [Browser demo](#try-the-browser-demo) · [How it works](#how-it-works) · [Deployment](#deployment) · [Tests](#tests)
+[Open the live browser demo](https://skill-bridge-5g45.vercel.app/preview/index.html) · [Quick start](#run-the-app-locally) · [Browser demo](#try-the-browser-demo) · [How it works](#how-it-works) · [Deployment](#deployment) · [Tests](#tests)
 
 ## Run the app locally
 
@@ -73,7 +73,7 @@ The optional assistant uses `GEMINI_API_KEY` and `GEMINI_MODEL` on the server. C
 
 ## Deployment
 
-- **Backend** — Set the service root to `skillswap-backend`, install with `npm ci` and run `npm start`. Configure a PostgreSQL database with trusted TLS, a unique `JWT_SECRET`, `NODE_ENV=production` and the exact HTTPS frontend origin in `FRONTEND_URL`. The [Render blueprint](render.yaml) describes the services. Check your host's available plans before provisioning.
+- **Backend** — Set the service root to `skillswap-backend`, install with `npm ci` and run `npm start`. Configure a PostgreSQL database, a unique `JWT_SECRET`, `NODE_ENV=production` and the exact HTTPS frontend origin in `FRONTEND_URL`. The [Render blueprint](render.yaml) describes the services. Keep the API and database in the same region. [Database settings](skillswap-backend/database-options.js) require TLS for production by default, with an exception for certificate validation only on Render’s private Postgres hostnames. An explicit connection-string SSL mode takes precedence. Check your host’s plan and database expiry before storing important data.
 - **Frontend** — Set the project root to `skillswap`. Build with `npm run build` and serve `dist`. Set `VITE_API_URL` to the HTTPS backend URL ending in `/api` **before building**. The default production value is `/api` for same-origin deployments. Forward Socket.IO traffic at `/socket.io/` and keep static files under `/preview/` ahead of SPA fallback routing.
 - **Existing data** — Back up the database first. Startup creates missing tables, widens older avatar columns when needed and adds read tracking. Empty development and test databases receive sample records. Production skips this step. Review any demo accounts from previous deployments before allowing real users.
 - **Scope** — Email and password sign-in is enabled. Social login and email recovery need a verified provider. Presence and rate limits are held in one process. Multi-instance deployments need shared state.
@@ -83,7 +83,7 @@ The optional assistant uses `GEMINI_API_KEY` and `GEMINI_MODEL` on the server. C
 Run these from the repository root after installing the frontend and backend dependencies.
 
 ```sh
-node --test tests/assistant.test.cjs tests/showcase.test.mjs
+node --test tests/assistant.test.cjs tests/showcase.test.mjs tests/database-options.test.cjs
 ```
 
 For the integration suite, create a disposable, empty PostgreSQL database on localhost whose name ends in `_test`. Set `TEST_DATABASE_URL` to its connection URL. Leave port 18091 free.
