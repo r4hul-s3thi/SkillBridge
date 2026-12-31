@@ -1,25 +1,12 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { Eye, EyeOff, Github, ArrowRight, Zap, Users, Star, Code2 } from "lucide-react"
+import { Eye, EyeOff, ArrowRight, Zap, Users, Star, Code2 } from "lucide-react"
 import { SkillSwapLogo } from "@/components/shared/SkillSwapLogo"
-import { OAuthModal } from "@/components/shared/OAuthModal"
-import type { OAuthAccount } from "@/components/shared/OAuthModal"
 import { Input } from "@/components/ui/input"
 import { useAuthStore } from "@/store/authStore"
 import { authService } from "@/services/authService"
 import { toast } from "sonner"
 import type { AuthUser } from "@/types"
-
-function GoogleIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <path fill="#4285F4" d="M21.35 11.1H12v2.8h5.35c-.23 1.36-1.22 2.59-2.72 3.34l2.2 1.75c1.62-1.5 2.56-3.69 2.56-6.24 0-.42-.04-.84-.09-1.25z" />
-      <path fill="#34A853" d="M12 22c2.7 0 4.95-.9 6.6-2.45l-2.2-1.75c-1.05.7-2.4 1.1-4.4 1.1-3.4 0-6.26-2.3-7.29-5.4L2 14.9C3.75 18.8 7.6 22 12 22z" />
-      <path fill="#FBBC05" d="M4.71 13.25a7.92 7.92 0 010-2.5L2 9.1a11.98 11.98 0 000 5.8l2.71-1.65z" />
-      <path fill="#EA4335" d="M12 6.5c1.56 0 2.97.55 4.08 1.63l3.06-3.06C16.9 3.2 14.7 2 12 2 7.6 2 3.75 5.2 2 9.1l2.71 1.65C5.74 8.8 8.6 6.5 12 6.5z" />
-    </svg>
-  )
-}
 
 async function loginUser(email: string, password: string): Promise<{ user: AuthUser; token: string }> {
   const response = await authService.login(email, password)
@@ -33,23 +20,6 @@ export default function Login() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [oauthModal, setOauthModal] = useState<"google" | "github" | null>(null)
-  const [oauthLoading, setOauthLoading] = useState(false)
-
-  const handleOAuthSelect = async (account: OAuthAccount) => {
-    setOauthLoading(true)
-    try {
-      const res = await authService.loginWithGoogle({ name: account.name, email: account.email, avatar: account.avatar })
-      setAuth(res.data.user, res.data.token)
-      toast.success(`Welcome back, ${res.data.user.name}!`)
-      navigate("/dashboard")
-    } catch {
-      toast.error("Sign in failed. Please try again.")
-    } finally {
-      setOauthLoading(false)
-      setOauthModal(null)
-    }
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,12 +32,39 @@ export default function Login() {
       navigate("/dashboard")
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } } }
-      toast.error(err.response?.data?.message ?? "Invalid email or password")
+      toast.error(!err.response ? "Could not reach SkillBridge. Wait a moment and try again." : err.response?.data?.message ?? "Invalid email or password")
     } finally {
       setLoading(false)
     }
   }
 
+  if (import.meta.env.MODE === 'showcase') return (
+    <main className="min-h-screen bg-[#14132c] text-white grid place-items-center p-5">
+      <div className="max-w-lg py-10">
+        <a href="../" className="text-sm text-violet-200 underline">{import.meta.env.VITE_RETURN_LABEL || "SkillBridge home"}</a>
+        <h1 className="text-4xl font-bold tracking-tight mt-8 mb-4">SkillBridge</h1>
+        <p className="text-lg text-violet-100">Choose a sample profile to explore the platform.</p>
+        <p className="my-4 text-sm text-violet-200">Open this page in two tabs in the same browser. Pick a different profile in each and use Messages to chat.</p>
+        {['Aarav Patel','Priya Sharma','Ananya Bose'].map((name,i) =>
+          <button key={name} className="w-full text-left my-1 px-5 py-4 border border-white/20 rounded-2xl bg-white/5 hover:bg-violet-800 focus-visible:bg-violet-800"
+            onClick={async () => {
+              try {
+                const r = await loginUser(String(i+1),'');
+                setAuth(r.user,r.token); navigate('/dashboard')
+              } catch { toast.error('Enable browser storage to use this demo.') }
+            }}>
+            <span className="text-lg font-semibold">{name}</span>
+            <span className="block text-violet-200 text-sm">{['React and Node.js','Figma and UI design','Python and data analysis'][i]}</span>
+          </button>)}
+        <p className="mt-5 text-sm text-violet-200">This preview stores sample data in this browser. Use fictional messages only. The downloadable app runs the full PostgreSQL and Socket.IO server.</p>
+        <button className="underline mt-4 text-sm" onClick={() => {
+          if (confirm('Reset all sample profiles and messages in this browser?')) {
+            localStorage.removeItem('sb-showcase-v1'); toast.success('Sample data reset. Reload any other open tabs.')
+          }
+        }}>Reset sample data</button>
+      </div>
+    </main>
+  )
   const features = [
     { icon: Users, text: "Get matched with devs who have skills you need", color: "text-cyan-400" },
     { icon: Code2, text: "Post your project and find the perfect co-builder", color: "text-violet-400" },
@@ -124,33 +121,6 @@ export default function Login() {
             ))}
           </div>
 
-          {/* Stats */}
-          <div className="flex gap-8 pt-2 border-t border-white/8">
-            {[
-              { val: "2K+", label: "Builders" },
-              { val: "500+", label: "Skills" },
-              { val: "4.8★", label: "Avg Rating" },
-            ].map(({ val, label }) => (
-              <div key={label}>
-                <p className="text-xl font-bold text-white">{val}</p>
-                <p className="text-xs text-white/30 mt-0.5">{label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Bottom card */}
-        <div className="relative z-10">
-          <div className="rounded-xl border border-white/8 bg-white/4 p-4 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-cyan-400 to-violet-500 flex items-center justify-center text-xs font-bold text-white shrink-0">R</div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white">Rahul just connected with Priya</p>
-                <p className="text-xs text-white/40 mt-0.5">React + UI/UX collab · 2 min ago</p>
-              </div>
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
-            </div>
-          </div>
         </div>
       </div>
 
@@ -171,35 +141,7 @@ export default function Login() {
               <p className="text-sm text-white/40 mt-1">New here? <Link to="/register" className="text-violet-400 hover:text-violet-300 transition-colors">Create an account</Link></p>
             </div>
 
-            {/* OAuth buttons */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setOauthModal("google")}
-                disabled={oauthLoading}
-                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 text-sm font-medium text-white/80 transition-all hover:bg-white/10 hover:border-white/20 disabled:opacity-50 active:scale-95"
-              >
-                <GoogleIcon className="h-4 w-4" />
-                Google
-              </button>
-              <button
-                type="button"
-                onClick={() => setOauthModal("github")}
-                disabled={oauthLoading}
-                className="flex h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 text-sm font-medium text-white/80 transition-all hover:bg-white/10 hover:border-white/20 disabled:opacity-50 active:scale-95"
-              >
-                <Github className="h-4 w-4" />
-                GitHub
-              </button>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex-1 h-px bg-white/8" />
-              <span className="text-xs text-white/25">or</span>
-              <div className="flex-1 h-px bg-white/8" />
-            </div>
-
-            {/* Form */}
+            {import.meta.env.PROD && <a className="block text-center border border-violet-300/40 rounded-xl bg-violet-400/10 py-3 px-4 text-violet-100 hover:bg-violet-400/20 text-base" href="/preview/index.html">Try the browser demo without signing in</a>}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-white/50 uppercase tracking-wider">Email</label>
@@ -261,14 +203,6 @@ export default function Login() {
         </div>
       </div>
 
-      {oauthModal && (
-        <OAuthModal
-          provider={oauthModal}
-          onSelect={handleOAuthSelect}
-          onClose={() => setOauthModal(null)}
-          loading={oauthLoading}
-        />
-      )}
     </div>
   )
 }

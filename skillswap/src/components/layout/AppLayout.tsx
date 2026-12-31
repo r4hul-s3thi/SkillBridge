@@ -1,4 +1,4 @@
-import { Outlet, Navigate } from "react-router-dom"
+import { Outlet, Navigate, useLocation } from "react-router-dom"
 import {
   SidebarProvider,
   SidebarInset,
@@ -7,7 +7,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { AppSidebar } from "./AppSidebar"
 import { useAuthStore } from "@/store/authStore"
-import { useEffect, useState } from "react"
+import { useEffect, useState, Suspense } from "react"
 import { useAppStore } from "@/store/appStore"
 import { skillService } from "@/services/skillService"
 import { matchService } from "@/services/matchService"
@@ -16,7 +16,6 @@ import { messageService } from "@/services/messageService"
 import { ratingService } from "@/services/ratingService"
 import { ThemeToggle } from "@/components/shared/ThemeToggle"
 import { ChatBot } from "@/components/shared/ChatBot"
-import { Toaster } from "@/components/ui/sonner"
 
 function AppSkeleton() {
   return (
@@ -34,13 +33,15 @@ function AppSkeleton() {
 }
 
 export function AppLayout() {
-  const { isAuthenticated } = useAuthStore()
+  const { isAuthenticated, logout } = useAuthStore()
+  const { pathname } = useLocation()
   const { setConversations, setMatches, setSessions, setRatings, setSkills } = useAppStore()
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!isAuthenticated) return
 
+    let active = true
     setLoading(true)
     Promise.allSettled([
       skillService.getSkills(),
@@ -49,14 +50,29 @@ export function AppLayout() {
       messageService.getConversations(),
       ratingService.getRatings(),
     ]).then(([skills, matches, sessions, conversations, ratings]) => {
+      if (!active) return
       if (skills.status === "fulfilled") setSkills(skills.value.data)
       if (matches.status === "fulfilled") setMatches(matches.value.data)
       if (sessions.status === "fulfilled") setSessions(sessions.value.data)
       if (conversations.status === "fulfilled") setConversations(conversations.value.data)
       if (ratings.status === "fulfilled") setRatings(ratings.value.data)
-    }).finally(() => setLoading(false))
-  }, [isAuthenticated])
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [isAuthenticated, setSkills, setMatches, setSessions, setConversations, setRatings])
 
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let active = true
+    const sync = () => {
+      if (document.hidden) return
+      sessionService.getSessions().then(res => { if (active) setSessions(res.data) }).catch(() => {})
+      if (pathname !== '/messages')
+        messageService.getConversations().then(res => { if (active) setConversations(res.data) }).catch(() => {})
+    }
+    const interval = window.setInterval(sync, 30000)
+    window.addEventListener('focus', sync)
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus',sync) }
+  }, [isAuthenticated, pathname, setConversations, setSessions])
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
   }
@@ -69,6 +85,11 @@ export function AppLayout() {
           <SidebarTrigger className="-ml-1 text-muted-foreground transition-colors hover:text-foreground" />
           <Separator orientation="vertical" className="h-4" />
           <div className="flex-1" />
+          {import.meta.env.MODE === 'showcase' && <div className="flex items-center gap-3 text-sm">
+            <span className="hidden sm:inline">Browser demo</span>
+            <button className="font-medium underline" onClick={logout}>Switch profile</button>
+            <a href="../" className="underline">{import.meta.env.VITE_RETURN_LABEL || "Home"}</a>
+          </div>}
           <ThemeToggle className="border-border/60 bg-background/70 text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:bg-muted dark:bg-card/70" />
         </header>
         {loading ? (
@@ -76,13 +97,12 @@ export function AppLayout() {
         ) : (
           <main className="animate-fade-up flex-1 p-3 sm:p-4 md:p-6 min-w-0 page-enter">
             <div className="max-w-7xl mx-auto">
-              <Outlet />
+              <Suspense fallback={<AppSkeleton />}><Outlet /></Suspense>
             </div>
           </main>
         )}
       </SidebarInset>
       <ChatBot />
-      <Toaster richColors position="bottom-right" />
     </SidebarProvider>
   )
 }

@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: skillswap-backend
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
     envVars:
       - key: DATABASE_URL
@@ -16,7 +16,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: FRONTEND_URL
-        value: https://your-app.vercel.app
+        sync: false
       - key: NODE_ENV
         value: production
 

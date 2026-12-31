@@ -14,6 +14,7 @@ import { StarRating } from '@/components/shared/StarRating';
 import { useAuthStore } from '@/store/authStore';
 import { useAppStore } from '@/store/appStore';
 import { authService } from '@/services/authService';
+import { matchService } from '@/services/matchService';
 import { skillService } from '@/services/skillService';
 import { toast } from 'sonner';
 import type { SkillType } from '@/types';
@@ -41,17 +42,24 @@ export default function Profile() {
   const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      setAvatarPreview(result);
-      setProfileForm((p) => ({ ...p, avatar: result }));
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 128;
+      const side = Math.min(image.width, image.height);
+      canvas.getContext('2d')?.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128);
+      const avatar = canvas.toDataURL('image/jpeg', 0.8);
+      setAvatarPreview(avatar);
+      setProfileForm((p) => ({ ...p, avatar }));
     };
-    reader.readAsDataURL(file);
+    image.onerror = () => { URL.revokeObjectURL(url); toast.error('Please choose a valid image.'); };
+    image.src = url;
   };
 
   const handleRemoveAvatar = () => {
-    setAvatarPreview(null);
+    setAvatarPreview('');
     setProfileForm((p) => ({ ...p, avatar: '' }));
   };
 
@@ -67,14 +75,21 @@ export default function Profile() {
       // Update store from actual DB response so it persists after re-login
       updateUser(res.data);
       toast.success('Profile updated!');
-    } catch {
-      // Fallback: update locally even if API fails
-      updateUser({ name: profileForm.name, bio: profileForm.bio, location: profileForm.location, avatar: profileForm.avatar || undefined });
-      toast.success('Profile updated!');
-    } finally {
       setAvatarPreview(null);
       setEditing(false);
+    } catch {
+      toast.error('Profile could not be saved. Check your entries and try again.');
+    } finally {
       setSaving(false);
+    }
+  };
+
+  const refreshMatches = async () => {
+    try {
+      const result = await matchService.getMatches();
+      useAppStore.getState().setMatches(result.data);
+    } catch {
+      toast.error('Could not refresh matches. Reload to try again.');
     }
   };
 
@@ -86,14 +101,10 @@ export default function Profile() {
     try {
       const res = await skillService.addSkill(newSkill.skillName.trim(), type, newSkill.level);
       addSkill(res.data);
+      await refreshMatches();
     } catch {
-      addSkill({
-        id: Date.now(),
-        userId: user?.id ?? 1,
-        skillName: newSkill.skillName.trim(),
-        type,
-        level: newSkill.level,
-      });
+      toast.error('Could not save skill. Please retry.');
+      return;
     }
     setNewSkill({ skillName: '', level: 'Intermediate' });
     toast.success('Skill added!');
@@ -103,9 +114,11 @@ export default function Profile() {
     try {
       await skillService.deleteSkill(id);
     } catch {
-      // fall through
+      toast.error('Could not remove skill.');
+      return;
     }
     removeSkill(id);
+    await refreshMatches();
     toast.info('Skill removed.');
   };
 

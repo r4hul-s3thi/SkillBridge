@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const db = require('../db');
 const auth = require('../middleware/auth');
+const { groupSkills, compareSkills } = require('../utils/generateMatches');
 
 router.get('/', auth, async (req, res) => {
   try {
@@ -16,39 +17,29 @@ router.get('/', auth, async (req, res) => {
       [req.user.id, req.user.id, req.user.id]
     );
 
-    const matches = await Promise.all(
-      result.rows.map(async (r) => {
-        const mySkills = await db.query('SELECT skill_name, type FROM skills WHERE user_id = $1', [req.user.id]);
-        const theirSkills = await db.query('SELECT skill_name, type FROM skills WHERE user_id = $1', [r.mu_id]);
-
-        const myOffer = mySkills.rows.filter((s) => s.type === 'offer').map((s) => s.skill_name);
-        const myWant = mySkills.rows.filter((s) => s.type === 'want').map((s) => s.skill_name);
-        const theirOffer = theirSkills.rows.filter((s) => s.type === 'offer').map((s) => s.skill_name);
-        const theirWant = theirSkills.rows.filter((s) => s.type === 'want').map((s) => s.skill_name);
-
-        return {
-          id: r.id,
-          user1Id: r.user1_id,
-          user2Id: r.user2_id,
-          status: r.status,
-          compatibilityScore: r.compatibility_score,
-          matchedUser: {
-            id: r.mu_id,
-            name: r.mu_name,
-            email: r.mu_email,
-            avatar: r.mu_avatar,
-            bio: r.mu_bio,
-            location: r.mu_location,
-            rating: parseFloat(r.mu_rating) || 0,
-            totalSessions: r.mu_total_sessions || 0,
-          },
-          matchedSkills: {
-            offer: myOffer.filter((s) => theirWant.includes(s)),
-            want: theirOffer.filter((s) => myWant.includes(s)),
-          },
-        };
-      })
+    const skills = await db.query(
+      'SELECT user_id, skill_name, type FROM skills WHERE user_id = ANY($1::int[])',
+      [[req.user.id, ...result.rows.map(r => r.mu_id)]]
     );
+    const grouped = groupSkills(skills.rows);
+    const matches = result.rows.map(r => ({
+      id: r.id,
+      user1Id: r.user1_id,
+      user2Id: r.user2_id,
+      status: r.status,
+      ...compareSkills(grouped.get(req.user.id), grouped.get(r.mu_id)),
+      matchedUser: {
+        id: r.mu_id,
+        name: r.mu_name,
+        email: r.mu_email,
+        avatar: r.mu_avatar,
+        bio: r.mu_bio,
+        location: r.mu_location,
+        rating: parseFloat(r.mu_rating) || 0,
+        totalSessions: r.mu_total_sessions || 0,
+      }
+    })).filter(m => m.status === 'active' || m.compatibilityScore > 0)
+       .sort((a, b) => b.compatibilityScore - a.compatibilityScore);
 
     res.json(matches);
   } catch (err) {

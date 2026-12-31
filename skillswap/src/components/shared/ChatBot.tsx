@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { MessageCircle, X, Send, Bot, Minimize2, Sparkles, Zap } from 'lucide-react';
+import { MessageCircle, X, Send, Bot, Minimize2, Sparkles } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useAppStore } from '@/store/appStore';
 
+import api from '@/services/api';
+
 interface ChatMessage {
+  source?: 'gemini' | 'local';
   id: number;
   role: 'user' | 'bot';
   text: string;
@@ -12,65 +15,6 @@ interface ChatMessage {
 
 function getTime() {
   return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-}
-
-const GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-
-async function getGeminiReply(
-  userMessage: string,
-  context: { userName: string; skills: string[]; matches: number; sessions: number; history: ChatMessage[] }
-): Promise<string> {
-  if (!GEMINI_KEY) throw new Error('No API key');
-
-  const systemPrompt = `You are the SkillBridge Assistant — a helpful AI embedded in SkillBridge, a skill-based collaboration platform where developers find co-builders for projects.
-
-About SkillBridge:
-- Users list skills they HAVE and skills they NEED
-- Smart-matched with complementary builders
-- Can message matches, schedule build sessions, post collab projects, rate collaborators, climb leaderboard
-- Pages: Dashboard, Matches, Messages, Sessions, Ratings, Collab Board, Leaderboard, Profile
-
-Current user: ${context.userName}
-Their skills: ${context.skills.length > 0 ? context.skills.join(', ') : 'none added yet'}
-Active matches: ${context.matches} | Sessions: ${context.sessions}
-
-Be concise, friendly, helpful. Answer ANY question the user asks — not just SkillBridge topics. If it's a general coding/tech question, answer it. Keep responses under 200 words. Use bullet points for steps.`;
-
-  // Build contents with system prompt as first user turn (works across all Gemini versions)
-  const contents: { role: string; parts: { text: string }[] }[] = [
-    { role: 'user', parts: [{ text: systemPrompt }] },
-    { role: 'model', parts: [{ text: 'Got it! I am the SkillBridge Assistant. How can I help you?' }] },
-  ];
-
-  // Add conversation history
-  context.history.slice(-8).forEach((m) => {
-    contents.push({
-      role: m.role === 'user' ? 'user' : 'model',
-      parts: [{ text: m.text }],
-    });
-  });
-
-  // Add current message
-  contents.push({ role: 'user', parts: [{ text: userMessage }] });
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_KEY}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents,
-        generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini ${res.status}: ${errText}`);
-  }
-  const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? 'Sorry, I could not generate a response.';
 }
 
 function getFallbackReply(input: string, userName: string, skills: string[], matches: number, sessions: number): string {
@@ -102,7 +46,7 @@ export function ChatBot() {
     {
       id: 1,
       role: 'bot',
-      text: `Hey! I'm the SkillBridge Assistant${GEMINI_KEY ? ' powered by Gemini AI ✨' : ''}.\n\nAsk me anything about the platform — finding matches, posting projects, scheduling sessions, or anything else!`,
+      text: `Hey! I'm the SkillBridge Assistant.\n\nAsk about matching, projects or sessions. If enabled, Gemini receives your offered skills and recent assistant messages. Do not share sensitive details.`,
       time: getTime(),
     },
   ]);
@@ -127,36 +71,30 @@ export function ChatBot() {
 
   const sendMessage = async (text?: string) => {
     const msgText = (text ?? input).trim();
-    if (!msgText) return;
+    if (typing || !msgText) return;
     setInput('');
 
     const userMsg: ChatMessage = { id: Date.now(), role: 'user', text: msgText, time: getTime() };
     setMessages((prev) => [...prev, userMsg]);
     setTyping(true);
 
+    let source: 'gemini' | 'local' = 'local';
+    let reply = getFallbackReply(msgText, userName, offeredSkills, activeMatches, totalSessions);
     try {
-      let reply: string;
-      if (GEMINI_KEY) {
-        reply = await getGeminiReply(msgText, {
-          userName,
-          skills: offeredSkills,
-          matches: activeMatches,
-          sessions: totalSessions,
-          history: messages,
-        });
-      } else {
-        await new Promise((r) => setTimeout(r, 900 + Math.random() * 600));
-        reply = getFallbackReply(msgText, userName, offeredSkills, activeMatches, totalSessions);
+      const { data } = await api.post('/assistant', {
+        message: msgText,
+        skills: offeredSkills,
+        history: messages.filter(m => m.id !== 1).slice(-8).map(({ role, text }) => ({ role, text })),
+      }, { timeout: 15000 });
+      if (data.source === 'gemini' && typeof data.text === 'string' && data.text.trim()) {
+        source = 'gemini';
+        reply = data.text;
       }
-      setMessages((prev) => [...prev, { id: Date.now() + 1, role: 'bot', text: reply, time: getTime() }]);
-    } catch (err) {
-      console.error('Gemini error:', err);
-      await new Promise((r) => setTimeout(r, 600));
-      const reply = getFallbackReply(msgText, userName, offeredSkills, activeMatches, totalSessions);
-      setMessages((prev) => [...prev, { id: Date.now() + 1, role: 'bot', text: reply, time: getTime() }]);
-    } finally {
-      setTyping(false);
+    } catch {
+      // Built-in help stays available during model outages.
     }
+    setMessages(prev => [...prev, { id: userMsg.id + 1, role: 'bot', text: reply, source, time: getTime() }]);
+    setTyping(false);
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
@@ -180,7 +118,7 @@ export function ChatBot() {
 
       {open && (
         <div
-          className={`fixed bottom-6 right-6 z-50 w-[360px] rounded-2xl shadow-2xl shadow-black/40 border border-white/10 overflow-hidden flex flex-col transition-all duration-300 ${minimized ? 'h-14' : 'h-[520px]'}`}
+          className={`fixed bottom-6 right-6 z-50 w-[min(360px,calc(100vw-3rem))] max-h-[85dvh] rounded-2xl shadow-2xl shadow-black/40 border border-white/10 overflow-hidden flex flex-col transition-all duration-300 ${minimized ? 'h-14' : 'h-[520px]'}`}
           style={{ background: 'linear-gradient(145deg, #0f1729 0%, #0d1120 100%)' }}
         >
           {/* Header */}
@@ -191,14 +129,11 @@ export function ChatBot() {
             <div className="flex-1 min-w-0">
               <p className="text-white text-sm font-semibold flex items-center gap-1.5">
                 SkillBridge Assistant
-                {GEMINI_KEY
-                  ? <span className="flex items-center gap-1 text-[10px] font-normal bg-indigo-500/30 text-indigo-200 px-1.5 py-0.5 rounded-full"><Zap className="w-2.5 h-2.5" />Gemini AI</span>
-                  : <Sparkles className="w-3 h-3 text-yellow-400" />
-                }
+                <Sparkles className="w-3 h-3 text-yellow-400" />
               </p>
               <p className="text-green-400 text-xs flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block animate-pulse" />
-                Online • Always here to help
+                Platform help
               </p>
             </div>
             <button onClick={() => setMinimized(!minimized)} className="text-white/40 hover:text-white/80 transition-colors p-1">
@@ -226,7 +161,7 @@ export function ChatBot() {
                         : 'bg-white/8 text-white/85 border border-white/8 rounded-bl-sm'
                     }`}>
                       {msg.text}
-                      <p className={`text-[10px] mt-1 ${msg.role === 'user' ? 'text-white/60 text-right' : 'text-white/35'}`}>{msg.time}</p>
+                      <p className={`text-[10px] mt-1 ${msg.role === 'user' ? 'text-white/60 text-right' : 'text-white/35'}`}>{msg.source && (msg.source === 'gemini' ? 'Gemini · ' : 'Built-in help · ')}{msg.time}</p>
                     </div>
                   </div>
                 ))}
@@ -266,6 +201,7 @@ export function ChatBot() {
                 <div className="flex items-center gap-2 bg-white/6 border border-white/10 rounded-xl px-3 py-2">
                   <input
                     ref={inputRef}
+                    maxLength={1500}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKey}

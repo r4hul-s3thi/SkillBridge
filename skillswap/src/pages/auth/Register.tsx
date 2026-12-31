@@ -1,27 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Github, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { SkillSwapLogo } from '@/components/shared/SkillSwapLogo';
-import { OAuthModal } from '@/components/shared/OAuthModal';
-import type { OAuthAccount } from '@/components/shared/OAuthModal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { useAuthStore } from '@/store/authStore';
 import { authService } from '@/services/authService';
 import { toast } from 'sonner';
 import type { AuthUser } from '@/types';
-
-function GoogleIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <path fill="#4285F4" d="M21.35 11.1H12v2.8h5.35c-.23 1.36-1.22 2.59-2.72 3.34l2.2 1.75c1.62-1.5 2.56-3.69 2.56-6.24 0-.42-.04-.84-.09-1.25z" />
-      <path fill="#34A853" d="M12 22c2.7 0 4.95-.9 6.6-2.45l-2.2-1.75c-1.05.7-2.4 1.1-4.4 1.1-3.4 0-6.26-2.3-7.29-5.4L2 14.9C3.75 18.8 7.6 22 12 22z" />
-      <path fill="#FBBC05" d="M4.71 13.25a7.92 7.92 0 010-2.5L2 9.1a11.98 11.98 0 000 5.8l2.71-1.65z" />
-      <path fill="#EA4335" d="M12 6.5c1.56 0 2.97.55 4.08 1.63l3.06-3.06C16.9 3.2 14.7 2 12 2 7.6 2 3.75 5.2 2 9.1l2.71 1.65C5.74 8.8 8.6 6.5 12 6.5z" />
-    </svg>
-  );
-}
 
 async function registerUser(name: string, email: string, password: string): Promise<{ user: AuthUser; token: string }> {
   const response = await authService.register(name, email, password);
@@ -34,25 +20,8 @@ export default function Register() {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [oauthModal, setOauthModal] = useState<'google' | 'github' | null>(null);
-  const [oauthLoading, setOauthLoading] = useState(false);
 
   const handleChange = (field: string, value: string) => setForm((prev) => ({ ...prev, [field]: value }));
-
-  const handleOAuthSelect = async (account: OAuthAccount) => {
-    setOauthLoading(true);
-    try {
-      const res = await authService.loginWithGoogle({ name: account.name, email: account.email, avatar: account.avatar });
-      setAuth(res.data.user, res.data.token);
-      toast.success(`Welcome to SkillBridge, ${res.data.user.name}!`);
-      navigate('/dashboard');
-    } catch {
-      toast.error('Sign up failed. Please try again.');
-    } finally {
-      setOauthLoading(false);
-      setOauthModal(null);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +36,7 @@ export default function Register() {
       navigate('/dashboard');
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message ?? 'Registration failed. Please try again.');
+      toast.error(!err.response ? "Could not reach SkillBridge. Wait a moment and try again." : err.response?.data?.message ?? 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -124,17 +93,6 @@ export default function Register() {
           </div>
         </div>
 
-        <div className="relative z-10 animate-fade-up-3">
-          <div className="glass rounded-2xl p-4 max-w-xs">
-            <p className="text-white/50 text-xs mb-3 uppercase tracking-widest">Active builders</p>
-            <div className="flex -space-x-2">
-              {['A', 'P', 'R', 'N', 'V'].map((l, i) => (
-                <div key={i} className="w-8 h-8 rounded-full gradient-bg-animated border-2 border-[#0d1526] flex items-center justify-center text-white text-xs font-bold" style={{ animationDelay: `${i * 0.5}s` }}>{l}</div>
-              ))}
-              <div className="w-8 h-8 rounded-full bg-white/10 border-2 border-[#0d1526] flex items-center justify-center text-white/60 text-xs">+2k</div>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Right panel */}
@@ -152,36 +110,6 @@ export default function Register() {
             <div className="mb-6">
               <h1 className="text-2xl font-bold text-white">Create account</h1>
               <p className="text-white/40 text-sm mt-1">Join the SkillBridge community</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 mb-5">
-              <button
-                type="button"
-                onClick={() => setOauthModal('google')}
-                disabled={oauthLoading}
-                className="flex items-center justify-center gap-2 h-10 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white/80 text-sm font-medium transition-all duration-200 hover:border-white/20 disabled:opacity-50"
-              >
-                <GoogleIcon className="h-4 w-4" />
-                Google
-              </button>
-              <button
-                type="button"
-                onClick={() => setOauthModal('github')}
-                disabled={oauthLoading}
-                className="flex items-center justify-center gap-2 h-10 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white/80 text-sm font-medium transition-all duration-200 hover:border-white/20 disabled:opacity-50"
-              >
-                <Github className="h-4 w-4" />
-                GitHub
-              </button>
-            </div>
-
-            <div className="relative mb-5">
-              <div className="absolute inset-0 flex items-center">
-                <Separator className="w-full bg-white/10" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="px-2 text-white/30">or continue with email</span>
-              </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -264,14 +192,6 @@ export default function Register() {
         </div>
       </div>
 
-      {oauthModal && (
-        <OAuthModal
-          provider={oauthModal}
-          onSelect={handleOAuthSelect}
-          onClose={() => setOauthModal(null)}
-          loading={oauthLoading}
-        />
-      )}
     </div>
   );
 }

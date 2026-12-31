@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Star, Send, TrendingUp, Award } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,7 +19,7 @@ const ratingLabels = ['', 'Poor', 'Fair', 'Good', 'Very Good', 'Excellent'];
 const ratingColors = ['', 'text-rose-500', 'text-orange-500', 'text-amber-500', 'text-lime-500', 'text-emerald-500'];
 
 export default function Ratings() {
-  const { ratings, setRatings, matches } = useAppStore();
+  const { ratings, setRatings, matches, sessions } = useAppStore();
   const { user } = useAuthStore();
   const [ratingForm, setRatingForm] = useState({ toUserId: '', rating: 0, feedback: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +47,9 @@ export default function Ratings() {
   const avgRating = receivedRatings.length
     ? (receivedRatings.reduce((s, r) => s + r.rating, 0) / receivedRatings.length).toFixed(1)
     : '—';
-  const allRatableUsers = matches.map((m) => m.matchedUser);
+  const completed = new Set(sessions.filter(s => s.status === 'completed').map(s => s.participant.id));
+  const rated = new Set(ratings.filter(r => r.fromUser.id === user?.id).map(r => r.toUserId));
+  const allRatableUsers = matches.map(m => m.matchedUser).filter(u => completed.has(u.id) && !rated.has(u.id));
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -90,7 +91,8 @@ export default function Ratings() {
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Select Peer</Label>
-                <Select value={ratingForm.toUserId} onValueChange={(v) => setRatingForm((p) => ({ ...p, toUserId: v ?? '' }))}>
+                {!allRatableUsers.length && <p className="text-sm text-muted-foreground">You can rate each peer once after a completed session.</p>}
+                <Select disabled={!allRatableUsers.length} value={ratingForm.toUserId} onValueChange={(v) => setRatingForm((p) => ({ ...p, toUserId: v ?? '' }))}>
                   <SelectTrigger className="h-10 text-sm rounded-xl">
                     <SelectValue placeholder="Choose a peer to rate" />
                   </SelectTrigger>

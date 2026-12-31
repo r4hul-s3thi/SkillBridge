@@ -48,6 +48,7 @@ export interface Conversation {
 }
 
 export interface Session {
+  requesterId?: number;
   id: number;
   matchId: number;
   date: string;

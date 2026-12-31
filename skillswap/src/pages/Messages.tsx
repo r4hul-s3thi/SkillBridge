@@ -9,7 +9,9 @@ import { useAppStore } from "@/store/appStore"
 import { useAuthStore } from "@/store/authStore"
 import { usePresenceStore } from "@/store/presenceStore"
 import { messageService } from "@/services/messageService"
-import { getAutoReply, getReplyDelay } from "@/lib/autoReply"
+import { socketService } from "@/services/socketService"
+import { Link, useSearchParams } from "react-router-dom"
+import { toast } from "sonner"
 import { format } from "date-fns"
 import type { Message } from "@/types"
 
@@ -18,105 +20,157 @@ export default function Messages() {
   const { user } = useAuthStore()
   const { isOnline } = usePresenceStore()
 
-  // Use real conversations if available, otherwise fall back to matches
-  const effectiveConversations =
-    conversations.length > 0
-      ? conversations
-      : matches.map((m, i) => ({
-          id: m.id,
-          participant: m.matchedUser,
-          lastMessage: "Say hello! 👋",
-          lastMessageAt: new Date(Date.now() - i * 3600000).toISOString(),
-          unreadCount: 0,
-        }))
-
-  const [selectedId, setSelectedId] = useState<number | null>(
-    effectiveConversations[0]?.id ?? null
-  )
-  const [showChat, setShowChat] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [search, setSearch] = useState("")
+  const [showChat, setShowChat] = useState(params.has("with"))
   const [messages, setMessages] = useState<Message[]>([])
-  const [input, setInput] = useState("")
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const [sending, setSending] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
   const [loading, setLoading] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const typingRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const selected = effectiveConversations.find((c) => c.id === selectedId)
-  const activeUsers = effectiveConversations.slice(0, 6)
-  const onlineCount = activeUsers.filter((c) => isOnline(c.participant.id)).length
+  // Participant IDs stay stable when a first message turns a match into a thread.
+  const known = new Set(conversations.map(c => c.participant.id))
+  const effectiveConversations = [
+    ...conversations,
+    ...matches.filter(m => !known.has(m.matchedUser.id)).map(m => ({
+      id: m.matchedUser.id,
+      participant: m.matchedUser,
+      lastMessage: "Say hello! 👋",
+      lastMessageAt: "",
+      unreadCount: 0,
+    })),
+  ]
+  const filtered = effectiveConversations.filter(c =>
+    (c.participant.name + " " + c.lastMessage).toLowerCase().includes(search.trim().toLowerCase()))
+  const selectedId = Number(params.get("with")) || effectiveConversations[0]?.id
+  const selected = effectiveConversations.find(c => c.id === selectedId)
+  const peer = selected?.participant.id
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 640px)').matches)
+  useEffect(() => {
+    const m = matchMedia('(min-width: 640px)')
+    const resize = () => setWide(m.matches)
+    m.addEventListener('change',resize)
+    return () => m.removeEventListener('change',resize)
+  }, [])
+  const visible = showChat || wide
+  const lastIncoming = messages.filter(m => m.senderId === peer).at(-1)?.id
+  useEffect(() => {
+    if (!visible || !peer || !lastIncoming) return
+    const acknowledge = () => {
+      if (document.visibilityState === 'visible')
+        messageService.markRead(peer, lastIncoming).catch(() => toast.error('Could not sync read status.'))
+    }
+    acknowledge()
+    document.addEventListener('visibilitychange', acknowledge)
+    return () => document.removeEventListener('visibilitychange', acknowledge)
+  }, [visible, peer, lastIncoming])
+  const input = peer ? drafts[peer] || "" : ""
+  const online = filtered.filter(c => isOnline(c.participant.id))
+  const activeUsers = online.slice(0, 6)
+  const onlineCount = online.length
 
   const handleSelect = (id: number) => {
-    setSelectedId(id)
+    setParams({ with: String(id) }, { replace: true })
     setShowChat(true)
   }
 
-  // Load messages when conversation changes
-  useEffect(() => {
-    if (!selected) return
-    setLoading(true)
-    setMessages([])
-    messageService
-      .getMessages(selected.participant.id)
-      .then((res) => setMessages(res.data))
-      .catch(() => setMessages([]))
-      .finally(() => setLoading(false))
-  }, [selected?.participant.id])
+  const append = useCallback((msg: Message) => {
+    setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg])
+  }, [])
 
-  // Auto scroll to bottom
+  useEffect(() => {
+    let active = true
+    let generation = 0
+    let stopTyping: ReturnType<typeof setTimeout> | undefined
+    const socket = socketService.getSocket()
+    setMessages([])
+    setIsTyping(false)
+    const refresh = () => {
+      const current = ++generation
+      messageService.getConversations().then(res => {
+        if (active && current === generation) useAppStore.getState().setConversations(res.data)
+      }).catch(() => { if (active) toast.error("Could not refresh the inbox.") })
+    }
+    const load = () => {
+      if (!peer) return
+      setLoading(true)
+      messageService.getMessages(peer).then(res => {
+        if (!active) return
+        const rows: Message[] = res.data
+        const ids = new Set(rows.map(m => m.id))
+        setMessages(live => [...rows, ...live.filter(m => !ids.has(m.id))])
+      }).catch(() => { if (active) toast.error("Could not load messages. Please retry.") })
+        .finally(() => { if (active) setLoading(false) })
+    }
+    const reconnect = () => { load(); refresh() }
+    const receive = (msg: Message) => {
+      if (msg.senderId === peer || msg.receiverId === peer) {
+        append(msg)
+        if (msg.senderId === peer) setIsTyping(false)
+      }
+      refresh()
+    }
+    const started = ({senderId}: {senderId:number}) => {
+      if (senderId !== peer) return
+      setIsTyping(true)
+      clearTimeout(stopTyping)
+      stopTyping = setTimeout(() => setIsTyping(false), 2500)
+    }
+    const stopped = ({senderId}: {senderId:number}) => {
+      if (senderId === peer) setIsTyping(false)
+    }
+    socket?.on("inbox:read", refresh)
+    socket?.on("message:receive", receive)
+    socket?.on("typing:start", started)
+    socket?.on("typing:stop", stopped)
+    socket?.on("connect", reconnect)
+    reconnect()
+    return () => {
+      active = false
+      if (typingRef.current) clearTimeout(typingRef.current)
+      clearTimeout(stopTyping)
+      socket?.off("inbox:read", refresh)
+      socket?.off("message:receive", receive)
+      socket?.off("typing:start", started)
+      socket?.off("typing:stop", stopped)
+      socket?.off("connect", reconnect)
+    }
+  }, [peer, append])
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isTyping])
 
-  const handleSend = useCallback(async () => {
-    if (!input.trim() || !selected || !user) return
-    const text = input.trim()
-    setInput("")
-
-    const optimistic: Message = {
-      id: Date.now(),
-      senderId: user.id,
-      receiverId: selected.participant.id,
-      message: text,
-      createdAt: new Date().toISOString(),
-    }
-
-    // Optimistically add message
-    setMessages((prev) => [...prev, optimistic])
-    // Save to backend
+  const handleSend = async () => {
+    if (!input.trim() || !peer || !user || sending) return
+    setSending(true)
+    socketService.getSocket()?.volatile.emit("typing:stop", { receiverId: peer })
     try {
-      const res = await messageService.sendMessage(selected.participant.id, text)
-      setMessages((prev) =>
-        prev.map((m) => (m.id === optimistic.id ? res.data : m))
-      )
-    } catch {
-      // keep optimistic message
-    }
-
-    // Only simulate auto-reply if user is online
-    const online = isOnline(selected.participant.id)
-    if (!online) return
-
-    // Simulate auto-reply
-    const delay = getReplyDelay()
-    setTimeout(() => setIsTyping(true), 400)
-    setTimeout(() => {
-      setIsTyping(false)
-      const replyText = getAutoReply(selected.participant.id, text)
-      const reply: Message = {
-        id: Date.now() + 1,
-        senderId: selected.participant.id,
-        receiverId: user.id,
-        message: replyText,
-        createdAt: new Date().toISOString(),
+      const res = await messageService.sendMessage(peer, input.trim())
+      append(res.data)
+      setDrafts(prev => ({...prev, [peer]: ""}))
+      if (!socketService.getSocket()?.connected) {
+        const inbox = await messageService.getConversations().catch(() => null)
+        if (inbox && useAuthStore.getState().user?.id === user.id) useAppStore.getState().setConversations(inbox.data)
       }
-      setMessages((prev) => [...prev, reply])
-    }, delay)
-  }, [input, selected, user, isOnline])
+    } catch {
+      toast.error("Send not confirmed. Check the conversation before retrying.")
+    } finally {
+      setSending(false)
+    }
+  }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInput(e.target.value)
+    if (!peer) return
+    const text = e.target.value
+    setDrafts(prev => ({...prev, [peer]: text}))
+    const socket = socketService.getSocket()
+    socket?.volatile.emit("typing:start", { receiverId: peer })
     if (typingRef.current) clearTimeout(typingRef.current)
-    typingRef.current = setTimeout(() => {}, 1500)
+    typingRef.current = setTimeout(() => socket?.volatile.emit("typing:stop", { receiverId: peer }), 1500)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -170,7 +224,8 @@ export default function Messages() {
             <div className="relative">
               <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
               <Input
-                readOnly
+                value={search}
+                onChange={e => setSearch(e.target.value)}
                 placeholder="Search conversations..."
                 className="h-9 rounded-2xl border-border/60 bg-background/70 pl-9 text-sm shadow-sm"
               />
@@ -214,11 +269,12 @@ export default function Messages() {
                   <p className="text-xs text-muted-foreground">No conversations yet.</p>
                   <p className="text-xs text-muted-foreground mt-1">
                     Connect with someone on{" "}
-                    <a href="/matches" className="text-primary underline">Matches</a>.
+                    <Link to="/matches" className="text-primary underline">Matches</Link>.
                   </p>
                 </div>
               )}
-              {effectiveConversations.map((conv, index) => {
+              {filtered.length === 0 && search.trim() && <p className="p-3 text-sm">No matching conversations.</p>}
+              {filtered.map((conv, index) => {
                 const active = selectedId === conv.id
                 const online = isOnline(conv.participant.id)
                 return (
@@ -236,7 +292,7 @@ export default function Messages() {
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-semibold">{conv.participant.name}</p>
                         <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {format(new Date(conv.lastMessageAt), "h:mm a")}
+                          {conv.lastMessageAt && format(new Date(conv.lastMessageAt), "h:mm a")}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -365,6 +421,8 @@ export default function Messages() {
             <div className="border-t border-border/50 bg-background/45 p-3 backdrop-blur-xl">
               <div className="dashboard-card flex items-center gap-2 rounded-[20px] border-0 p-2">
                 <Input
+                  maxLength={4000}
+                  disabled={sending}
                   value={input}
                   onChange={handleInputChange}
                   onKeyDown={handleKeyDown}
@@ -375,7 +433,8 @@ export default function Messages() {
                   size="sm"
                   className="gradient-bg-animated h-10 w-10 rounded-xl p-0 text-slate-950 shadow-lg shadow-cyan-500/20 shrink-0"
                   onClick={handleSend}
-                  disabled={!input.trim()}
+                  disabled={sending || !input.trim()}
+                  aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />
                 </Button>

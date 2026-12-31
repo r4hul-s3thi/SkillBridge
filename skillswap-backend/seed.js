@@ -5,9 +5,10 @@ const db = require('./db');
 async function seed() {
   console.log('🌱 Seeding database...');
 
-  // Clear existing data
-  await db.query('TRUNCATE TABLE ratings, messages, sessions, matches, skills, users RESTART IDENTITY CASCADE');
-  console.log('🗑️  Cleared existing data');
+  // Do not erase an existing installation when someone tries the demo.
+  if (process.env.NODE_ENV === 'production') throw new Error('Use a separate local demo database.');
+  const { rows } = await db.query('SELECT 1 FROM users LIMIT 1');
+  if (rows.length) throw new Error('Database already has users. No records were changed.');
 
   const password = await bcrypt.hash('password123', 10);
 

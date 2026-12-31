@@ -10,7 +10,7 @@ router.get('/', auth, async (req, res) => {
         u.rating as fu_rating, u.total_sessions as fu_total_sessions
        FROM ratings r
        JOIN users u ON u.id = r.from_user_id
-       WHERE r.to_user_id = $1
+       WHERE r.to_user_id = $1 OR r.from_user_id = $1
        ORDER BY r.created_at DESC`,
       [req.user.id]
     );
@@ -37,12 +37,18 @@ router.get('/', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   const { toUserId, rating, feedback } = req.body;
-  if (!toUserId || !rating)
+  if (!Number.isSafeInteger(toUserId) || toUserId === req.user.id || !Number.isInteger(rating))
     return res.status(400).json({ message: 'toUserId and rating are required' });
   if (rating < 1 || rating > 5)
     return res.status(400).json({ message: 'Rating must be between 1 and 5' });
 
   try {
+    const completed = await db.query(
+      `SELECT 1 FROM sessions WHERE status='completed'
+        AND ((requester_id=$1 AND participant_id=$2) OR (requester_id=$2 AND participant_id=$1)) LIMIT 1`,
+      [req.user.id, toUserId]
+    );
+    if (!completed.rowCount) return res.status(409).json({message:'Finish a session with this peer before rating.'});
     const result = await db.query(
       'INSERT INTO ratings (from_user_id, to_user_id, rating, feedback) VALUES ($1, $2, $3, $4) RETURNING id',
       [req.user.id, toUserId, rating, feedback || null]

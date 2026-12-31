@@ -79,7 +79,8 @@ router.patch('/:id/status', auth, async (req, res) => {
   if (!['open', 'closed'].includes(status))
     return res.status(400).json({ message: 'Invalid status' });
   try {
-    await db.query('UPDATE collab_posts SET status = $1 WHERE id = $2 AND user_id = $3', [status, req.params.id, req.user.id]);
+    const updated = await db.query('UPDATE collab_posts SET status = $1 WHERE id = $2 AND user_id = $3', [status, req.params.id, req.user.id]);
+    if (!updated.rowCount) return res.status(404).json({message:'Item unavailable or already updated'});
     res.json({ message: 'Updated' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -88,7 +89,8 @@ router.patch('/:id/status', auth, async (req, res) => {
 
 router.delete('/:id', auth, async (req, res) => {
   try {
-    await db.query('DELETE FROM collab_posts WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+    const removed = await db.query('DELETE FROM collab_posts WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+    if (!removed.rowCount) return res.status(404).json({ message: 'Post unavailable' });
     res.json({ message: 'Deleted' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -100,9 +102,9 @@ router.get('/:id/requests', auth, async (req, res) => {
     const result = await db.query(
       `SELECT cr.*, u.name as u_name, u.avatar as u_avatar, u.location as u_location, u.rating as u_rating
        FROM collab_requests cr JOIN users u ON u.id = cr.requester_id
-       WHERE cr.post_id = $1
+       WHERE cr.post_id = $1 AND EXISTS (SELECT 1 FROM collab_posts p WHERE p.id=cr.post_id AND p.user_id=$2)
        ORDER BY cr.created_at DESC`,
-      [req.params.id]
+      [req.params.id, req.user.id]
     );
     res.json(result.rows.map((r) => ({
       id: r.id,
@@ -121,9 +123,10 @@ router.post('/:id/requests', auth, async (req, res) => {
   const { message } = req.body;
   try {
     const result = await db.query(
-      'INSERT INTO collab_requests (post_id, requester_id, message) VALUES ($1, $2, $3) RETURNING id',
+      `INSERT INTO collab_requests (post_id, requester_id, message) SELECT id, $2, $3 FROM collab_posts WHERE id=$1 AND user_id<>$2 AND status='open' RETURNING id`,
       [req.params.id, req.user.id, message || null]
     );
+    if (!result.rowCount) return res.status(409).json({message:'Select an open post from a different person.'});
     res.status(201).json({ id: result.rows[0].id, postId: parseInt(req.params.id), message, status: 'pending' });
   } catch (err) {
     if (err.code === '23505')
@@ -137,11 +140,12 @@ router.patch('/requests/:id', auth, async (req, res) => {
   if (!['accepted', 'rejected'].includes(status))
     return res.status(400).json({ message: 'Invalid status' });
   try {
-    await db.query(
+    const updated = await db.query(
       `UPDATE collab_requests SET status = $1
-       WHERE id = $2 AND post_id IN (SELECT id FROM collab_posts WHERE user_id = $3)`,
+       WHERE id = $2 AND status='pending' AND post_id IN (SELECT id FROM collab_posts WHERE user_id = $3 AND status='open')`,
       [status, req.params.id, req.user.id]
     );
+    if (!updated.rowCount) return res.status(404).json({message:'Item unavailable or already updated'});
     res.json({ message: 'Updated' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

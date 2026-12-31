@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageSquare, UserPlus, TrendingUp, Sparkles, Search, MapPin, Star, Zap, CheckCircle2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -34,7 +34,11 @@ function MatchCard({ match }: { match: Match }) {
 
   const handleConnect = async () => {
     setConnecting(true);
-    try { await matchService.updateMatchStatus(match.id, 'active'); } catch {}
+    try { await matchService.updateMatchStatus(match.id, 'active'); } catch {
+      setConnecting(false);
+      toast.error('Could not save the connection. Try again.');
+      return;
+    }
     updateMatchStatus(match.id, 'active');
     toast.success(`Connected with ${match.matchedUser.name}! 🎉`);
     setConnecting(false);
@@ -132,7 +136,7 @@ function MatchCard({ match }: { match: Match }) {
           variant="outline"
           size="sm"
           className="h-9 text-xs rounded-xl"
-          onClick={() => navigate('/messages')}
+          onClick={() => navigate(`/messages?with=${match.matchedUser.id}`)}
         >
           <MessageSquare className="w-3.5 h-3.5" />
         </Button>
@@ -192,7 +196,7 @@ export default function Matches() {
           <div>
             <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Add skills to unlock matches</p>
             <p className="text-xs text-amber-700/70 dark:text-amber-400/70 mt-0.5">
-              Go to <a href="/profile" className="underline font-semibold">Profile</a> and add what you know and what you need — the system will find your co-builders.
+              Go to <Link to="/profile" className="underline font-semibold">Profile</Link> and add what you know and what you need — the system will find your co-builders.
             </p>
           </div>
         </div>

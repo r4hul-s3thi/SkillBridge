@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AuthUser } from '@/types';
 import { useAppStore } from './appStore';
 
@@ -32,6 +32,8 @@ export const useAuthStore = create<AuthState>()(
           user: state.user ? { ...state.user, ...data } : null,
         })),
     }),
-    { name: 'skillbridge-auth' }
+    import.meta.env.MODE === 'showcase' ?
+      { name:'sb-sample-auth', storage: createJSONStorage(() => sessionStorage) } :
+      { name: 'skillbridge-auth' }
   )
 );

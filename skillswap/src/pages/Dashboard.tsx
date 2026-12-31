@@ -1,12 +1,11 @@
 import {
   Users2, CalendarClock, Star, BookOpen,
   ArrowRight, CheckCircle2, Clock, Zap,
-  TrendingUp, Activity, Plus, MessageSquare,
+  Activity, Plus, MessageSquare,
   Handshake, ChevronRight, Flame,
 } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
 import { StatCard } from "@/components/shared/StatCard"
 import { SkillBadge } from "@/components/shared/SkillBadge"
 import { UserAvatar } from "@/components/shared/UserAvatar"
@@ -182,7 +181,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <button
-                    onClick={() => navigate("/messages")}
+                    onClick={() => navigate(`/messages?with=${match.matchedUser.id}`)}
                     className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-2 rounded-xl hover:bg-primary/10 text-primary"
                   >
                     <MessageSquare className="h-4 w-4" />

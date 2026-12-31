@@ -18,6 +18,7 @@ router.get('/', auth, async (req, res) => {
     res.json(result.rows.map((r) => ({
       id: r.id,
       matchId: r.match_id,
+      requesterId: r.requester_id,
       date: r.date,
       status: r.status,
       topic: r.topic,
@@ -38,11 +39,13 @@ router.get('/', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   const { matchId, date, topic, duration } = req.body;
-  if (!matchId || !date || !topic)
+  if (!Number.isInteger(matchId) || !Number.isFinite(Date.parse(date)) ||
+      typeof topic !== 'string' || !topic.trim() || topic.length > 150 ||
+      ![30,45,60,90,120].includes(duration ?? 60))
     return res.status(400).json({ message: 'matchId, date and topic are required' });
 
   try {
-    const matchResult = await db.query('SELECT * FROM matches WHERE id = $1', [matchId]);
+    const matchResult = await db.query("SELECT * FROM matches WHERE id = $1 AND status = 'active' AND $2 IN (user1_id, user2_id)", [matchId, req.user.id]);
     if (matchResult.rows.length === 0)
       return res.status(404).json({ message: 'Match not found' });
 
@@ -61,6 +64,7 @@ router.post('/', auth, async (req, res) => {
     res.status(201).json({
       id: s.id,
       matchId: s.match_id,
+      requesterId: s.requester_id,
       date: s.date,
       status: s.status,
       topic: s.topic,
@@ -74,29 +78,26 @@ router.post('/', auth, async (req, res) => {
 
 router.patch('/:id', auth, async (req, res) => {
   const { status } = req.body;
-  const validStatuses = ['pending', 'accepted', 'rejected', 'completed'];
+  const validStatuses = ['accepted', 'rejected', 'completed'];
   if (!validStatuses.includes(status))
     return res.status(400).json({ message: 'Invalid status' });
 
   try {
+    // Change the status and award completion credit in a single statement.
     const result = await db.query(
-      'UPDATE sessions SET status = $1 WHERE id = $2 AND (requester_id = $3 OR participant_id = $4)',
-      [status, req.params.id, req.user.id, req.user.id]
+      `WITH changed AS (
+        UPDATE sessions SET status = $1
+        WHERE id = $2 AND $3 IN (requester_id, participant_id)
+          AND ((status = 'pending' AND participant_id = $3 AND $1 IN ('accepted','rejected'))
+            OR (status = 'accepted' AND $1 = 'completed'))
+        RETURNING requester_id, participant_id, status
+      ), counted AS (
+        UPDATE users u SET total_sessions = u.total_sessions + 1
+        FROM changed c WHERE c.status = 'completed' AND u.id IN (c.requester_id, c.participant_id)
+      ) SELECT * FROM changed`,
+      [status, req.params.id, req.user.id]
     );
-    if (result.rowCount === 0)
-      return res.status(404).json({ message: 'Session not found' });
-
-    if (status === 'completed') {
-      const sessionResult = await db.query('SELECT * FROM sessions WHERE id = $1', [req.params.id]);
-      if (sessionResult.rows.length > 0) {
-        const s = sessionResult.rows[0];
-        await db.query(
-          'UPDATE users SET total_sessions = total_sessions + 1 WHERE id = $1 OR id = $2',
-          [s.requester_id, s.participant_id]
-        );
-      }
-    }
-
+    if (!result.rowCount) return res.status(409).json({ message: 'This action is unavailable. Refresh the session and check its status.' });
     res.json({ message: 'Session updated' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

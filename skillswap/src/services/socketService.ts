@@ -1,74 +1,23 @@
-import { io, Socket } from 'socket.io-client';
+import { channel } from './showcase.mjs';
+import { io, type Socket } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:8080';
+const url = new URL(import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:8080/api'), window.location.origin).origin;
+let socket: ReturnType<typeof channel> | Socket | null = null;
 
-let socket: Socket | null = null;
-
+// The app layout establishes one authenticated connection for the session.
 export const socketService = {
-  connect(userId: number) {
-    if (socket?.connected) {
-      // Already connected — just re-register user as online
-      socket.emit('user:online', userId);
-      return socket;
-    }
-    socket = io(SOCKET_URL, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-    });
-    socket.on('connect', () => {
-      socket!.emit('user:online', userId);
-    });
-    socket.on('reconnect', () => {
-      socket!.emit('user:online', userId);
-    });
+  connect(token: string) {
+    socket?.disconnect();
+    socket = import.meta.env.MODE === 'showcase'
+      ? channel(Number(token.split('profile-')[1]))
+      : io(url, { auth: { token }, reconnection: true });
     return socket;
   },
-
   disconnect() {
     socket?.disconnect();
     socket = null;
   },
-
   getSocket() {
     return socket;
-  },
-
-  sendMessage(senderId: number, receiverId: number, message: string) {
-    socket?.emit('message:send', { senderId, receiverId, message });
-  },
-
-  sendTypingStart(senderId: number, receiverId: number) {
-    socket?.emit('typing:start', { senderId, receiverId });
-  },
-
-  sendTypingStop(senderId: number, receiverId: number) {
-    socket?.emit('typing:stop', { senderId, receiverId });
-  },
-
-  // Always remove old listener before adding new one to prevent stacking
-  onMessage(cb: (msg: { id: number; senderId: number; receiverId: number; message: string; createdAt: string }) => void) {
-    socket?.off('message:receive');
-    socket?.on('message:receive', cb);
-  },
-
-  onPresenceUpdate(cb: (onlineIds: number[]) => void) {
-    socket?.off('presence:update');
-    socket?.on('presence:update', cb);
-  },
-
-  onTypingStart(cb: (data: { senderId: number }) => void) {
-    socket?.off('typing:start');
-    socket?.on('typing:start', cb);
-  },
-
-  onTypingStop(cb: (data: { senderId: number }) => void) {
-    socket?.off('typing:stop');
-    socket?.on('typing:stop', cb);
-  },
-
-  off(event: string) {
-    socket?.off(event);
   },
 };

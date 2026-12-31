@@ -22,8 +22,9 @@ router.get('/', auth, async (req, res) => {
 });
 
 router.post('/', auth, async (req, res) => {
-  const { skillName, type, level } = req.body;
-  if (!skillName || !type)
+  const { type, level } = req.body;
+  const skillName = typeof req.body.skillName === 'string' ? req.body.skillName.trim().replace(/\s+/g, ' ') : '';
+  if (!skillName || skillName.length > 100 || !['offer', 'want'].includes(type))
     return res.status(400).json({ message: 'skillName and type are required' });
 
   try {
@@ -32,8 +33,8 @@ router.post('/', auth, async (req, res) => {
       [req.user.id, skillName, type, level || 'Intermediate']
     );
     const r = result.rows[0];
+    await generateMatchesForUser(req.user.id).catch(() => console.warn('Match refresh failed'));
     res.status(201).json({ id: r.id, userId: r.user_id, skillName: r.skill_name, type: r.type, level: r.level });
-    generateMatchesForUser(req.user.id).catch(() => {});
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
@@ -47,6 +48,7 @@ router.delete('/:id', auth, async (req, res) => {
     );
     if (result.rowCount === 0)
       return res.status(404).json({ message: 'Skill not found' });
+    await generateMatchesForUser(req.user.id).catch(() => console.warn('Match refresh failed'));
     res.json({ message: 'Skill deleted' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

@@ -11,74 +11,64 @@ const server = http.createServer(app);
 
 const allowedOrigins = [
   /^http:\/\/localhost(:\d+)?$/,
-  process.env.FRONTEND_URL,
+  /^http:\/\/127\.0\.0\.1(:\d+)?$/,
+  process.env.FRONTEND_URL?.trim().replace(/\/$/, ''),
 ].filter(Boolean);
 
 const io = new Server(server, {
   cors: { origin: allowedOrigins, credentials: true },
 });
 
-// Track online users: userId -> socketId
+const jwt = require('jsonwebtoken');
 const onlineUsers = new Map();
+app.set('io', io);
+
+io.use((socket, next) => {
+  try {
+    const session = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (!Number.isSafeInteger(session.id) || !session.exp) throw new Error();
+    socket.data.userId = session.id;
+    socket.data.expires = session.exp * 1000;
+    next();
+  } catch {
+    next(new Error('Sign in again to use live chat.'));
+  }
+});
 
 io.on('connection', (socket) => {
-  socket.on('user:online', (userId) => {
-    // Always store as number
-    const uid = parseInt(userId);
-    if (!isNaN(uid)) {
-      onlineUsers.set(uid, socket.id);
-      io.emit('presence:update', Array.from(onlineUsers.keys()));
-    }
-  });
+  const uid = socket.data.userId;
+  socket.join('user:' + uid);
+  onlineUsers.set(uid, (onlineUsers.get(uid) || 0) + 1);
+  io.emit('presence:update', [...onlineUsers.keys()]);
+  let expiry;
+  function checkExpiry() {
+    const left = socket.data.expires - Date.now();
+    if (left <= 0) return socket.disconnect(true);
+    expiry = setTimeout(checkExpiry, Math.min(left, 2_147_483_647));
+  }
 
-  socket.on('message:send', async ({ senderId, receiverId, message }) => {
-    const sid = parseInt(senderId);
-    const rid = parseInt(receiverId);
-    if (!message || isNaN(sid) || isNaN(rid)) return;
-    try {
-      const res = await db.query(
-        'INSERT INTO messages (sender_id, receiver_id, message) VALUES ($1, $2, $3) RETURNING *',
-        [sid, rid, message]
-      );
-      const msg = res.rows[0];
-      const payload = {
-        id: msg.id,
-        senderId: msg.sender_id,
-        receiverId: msg.receiver_id,
-        message: msg.message,
-        createdAt: msg.created_at,
-      };
-      // Send to receiver if online
-      const receiverSocket = onlineUsers.get(rid);
-      if (receiverSocket) io.to(receiverSocket).emit('message:receive', payload);
-      // Confirm back to sender
-      socket.emit('message:receive', payload);
-    } catch (err) {
-      socket.emit('message:error', err.message);
-    }
-  });
-
-  socket.on('typing:start', ({ senderId, receiverId }) => {
-    const receiverSocket = onlineUsers.get(parseInt(receiverId));
-    if (receiverSocket) io.to(receiverSocket).emit('typing:start', { senderId: parseInt(senderId) });
-  });
-
-  socket.on('typing:stop', ({ senderId, receiverId }) => {
-    const receiverSocket = onlineUsers.get(parseInt(receiverId));
-    if (receiverSocket) io.to(receiverSocket).emit('typing:stop', { senderId: parseInt(senderId) });
-  });
-
+  for (const event of ['typing:start', 'typing:stop']) {
+    socket.on(event, (data) => {
+      const rid = data?.receiverId;
+      if (Number.isSafeInteger(rid) && rid > 0 && rid !== uid) {
+        io.to('user:' + rid).emit(event, { senderId: uid });
+      }
+    });
+  }
   socket.on('disconnect', () => {
-    for (const [userId, sid] of onlineUsers.entries()) {
-      if (sid === socket.id) { onlineUsers.delete(userId); break; }
-    }
-    io.emit('presence:update', Array.from(onlineUsers.keys()));
+    clearTimeout(expiry);
+    const count = onlineUsers.get(uid) - 1;
+    if (count) onlineUsers.set(uid, count);
+    else onlineUsers.delete(uid);
+    io.emit('presence:update', [...onlineUsers.keys()]);
   });
+  checkExpiry();
 });
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
 
+app.use('/api/assistant', require('./routes/assistant'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/skills', require('./routes/skills'));
 app.use('/api/matches', require('./routes/matches'));
@@ -88,31 +78,17 @@ app.use('/api/ratings', require('./routes/ratings'));
 app.use('/api/collabs', require('./routes/collabs'));
 app.use('/api/leaderboard', require('./routes/leaderboard'));
 
-app.get('/', (req, res) => res.send('SkillBridge API is running!'));
+const localDemo = process.env.SKILLBRIDGE_LOCAL_DEMO === '1';
+if (localDemo) {
+  const path = require('node:path');
+  const dist = path.resolve(__dirname, '../skillswap/dist');
+  app.use(express.static(dist));
+  app.get(/^\/(?!api(?:\/|$)).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
+} else {
+  app.get('/', (req, res) => res.send('SkillBridge API is running!'));
+}
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-app.get('/api/update-avatar/:email', async (req, res) => {
-  const { email } = req.params;
-  const { avatar } = req.query;
-  if (avatar === undefined) return res.status(400).json({ error: 'avatar query param required' });
-  const val = (!avatar || avatar === 'null') ? null : avatar;
-  try {
-    await db.query('UPDATE users SET avatar = $1 WHERE email = $2', [val, email]);
-    res.json({ status: 'updated' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-app.get('/api/reseed', async (req, res) => {
-  try {
-    await db.query('TRUNCATE TABLE collab_requests, collab_posts, ratings, messages, sessions, matches, skills, users RESTART IDENTITY CASCADE');
-    await autoSeed();
-    res.json({ status: 'seeded' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.get('/api/online-users', (req, res) => {
+app.get('/api/online-users', require('./middleware/auth'), (req, res) => {
   res.json({ onlineUserIds: Array.from(onlineUsers.keys()) });
 });
 
@@ -125,7 +101,7 @@ async function initDB() {
       name VARCHAR(100) NOT NULL,
       email VARCHAR(150) NOT NULL UNIQUE,
       password VARCHAR(255),
-      avatar VARCHAR(500),
+      avatar TEXT,
       bio TEXT,
       location VARCHAR(150),
       rating DECIMAL(3,2) DEFAULT 0.00,
@@ -211,6 +187,15 @@ async function initDB() {
       UNIQUE (post_id, requester_id)
     )
   `);
+  // Older databases used a 500-character URL column. Keep existing values when widening.
+  await db.query(`DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+      AND table_name = 'users' AND column_name = 'avatar' AND data_type = 'character varying') THEN
+      ALTER TABLE users ALTER COLUMN avatar TYPE TEXT;
+    END IF;
+  END $$`);
+  await db.query('ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP');
+  await db.query('CREATE INDEX IF NOT EXISTS messages_inbox_idx ON messages (receiver_id, sender_id, id)');
   console.log('✅ Database tables ready');
 }
 
@@ -231,6 +216,7 @@ async function autoSeed() {
     [7, 'Arjun Mehta',   'arjun.mehta@example.com',   password, 'https://randomuser.me/api/portraits/men/77.jpg',   'Cloud architect with AWS and Azure skills.',               'Chennai, India',   4.7, 17],
     [8, 'Rahul Sethi',   'rahul.sethi@example.com',   password, null,   'Full-stack developer. Built SkillBridge. React + Node.js.','Jaipur, India',    5.0, 10],
   ];
+  if (localDemo) for (const user of users) user[4] = null;
   for (const u of users)
     await db.query('INSERT INTO users (id,name,email,password,avatar,bio,location,rating,total_sessions) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', u);
 
@@ -310,12 +296,15 @@ async function autoSeed() {
   console.log('✅ Demo data seeded — login: aarav.patel@example.com / password123');
 }
 
+if (!process.env.JWT_SECRET) throw new Error('Set JWT_SECRET before starting the server.');
 db.query('SELECT 1')
   .then(async () => {
     console.log('✅ PostgreSQL connected');
     await initDB();
-    await autoSeed();
-    server.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
+    if (['development', 'test'].includes(process.env.NODE_ENV)) await autoSeed();
+    server.listen(Number(PORT), localDemo ? '127.0.0.1' : undefined, () => {
+      console.log('Server running on http://' + (localDemo ? '127.0.0.1' : 'localhost') + ':' + PORT);
+    });
   })
   .catch((err) => {
     console.error('❌ PostgreSQL connection failed:', err.message);

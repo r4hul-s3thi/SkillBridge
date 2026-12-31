@@ -1,376 +1,97 @@
-<div align="center">
+# SkillBridge
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=200&section=header&text=SkillBridge&fontSize=80&fontColor=fff&animation=twinkling&fontAlignY=35&desc=Find%20Your%20Missing%20Piece.%20Build%20Together.&descAlignY=60&descSize=20" width="100%"/>
+**Find someone who can teach what you want to learn, and offer a skill in return.** Aarav knows React and wants to learn Figma. Priya knows Figma and wants to learn React. SkillBridge explains the match, lets them plan a session and keeps their conversation and reviews together.
 
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=24&pause=1000&color=6366F1&center=true&vCenter=true&width=700&lines=You+know+Frontend%2C+need+a+Backend+dev%3F;You+know+ML%2C+need+a+React+dev%3F;Post+your+project.+Find+your+co-builder.;SkillBridge+connects+you!" alt="Typing SVG" />
+[Quick start](#run-the-app-locally) · [Browser demo](#try-the-browser-demo) · [How it works](#how-it-works) · [Deployment](#deployment) · [Tests](#tests)
 
-<br/>
+## Run the app locally
 
-[![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)](https://typescriptlang.org)
-[![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://postgresql.org)
-[![Socket.io](https://img.shields.io/badge/Socket.io-010101?style=for-the-badge&logo=socket.io&logoColor=white)](https://socket.io)
-[![TailwindCSS](https://img.shields.io/badge/Tailwind_v4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
-[![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
+Install **Node.js 22.12+ with npm**. From the repository root run the following, or double-click **Start-Demo.cmd** on Windows.
 
-<br/>
-
-![License](https://img.shields.io/badge/license-MIT-2ac7b6?style=flat-square&logo=opensourceinitiative&logoColor=white)
-![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square&logo=github)
-![Made with Love](https://img.shields.io/badge/Made%20with-%E2%9D%A4%EF%B8%8F-red?style=flat-square)
-[![Stars](https://img.shields.io/github/stars/r4hul-s3thi/SkillBridge?style=flat-square&color=yellow&logo=github)](https://github.com/r4hul-s3thi/SkillBridge/stargazers)
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=flat-square&logo=vercel)](https://skill-bridge-5g45.vercel.app)
-[![Backend on Render](https://img.shields.io/badge/Backend%20on-Render-46E3B7?style=flat-square&logo=render&logoColor=white)](https://skillswap-backend-r27s.onrender.com)
-
-<br/>
-
-### [Live Demo](https://skill-bridge-5g45.vercel.app)
-
-> *"I know Frontend. You know Backend. Let's build something together."* — that's **SkillBridge**.
-
-</div>
-
----
-
-## What is SkillBridge?
-
-**SkillBridge** is a real-time skill-based collaboration platform. It connects developers, designers, and builders who have complementary skills so they can team up and build real projects together — for free.
-
-The idea is simple:
-
-- You are building a project but only know **Frontend** — find someone who knows **Backend**
-- You know **Machine Learning** but need a **React developer** for the UI
-- You have **DevOps** skills and want a **Node.js** developer to build the app side
-- You are a **UI/UX designer** and need a **developer** to implement your designs
-
-Post what you have, post what you need, get matched, chat in real-time, and build together.
-
----
-
-## How It Works
-
-```
-1. Sign up and add your skills (what you know)
-2. Browse or get matched with people who have complementary skills
-3. Post a project on the Collab Board — describe what you're building,
-   what skills you have, and what skills you need
-4. Other users send join requests to collaborate
-5. Accept requests, chat in real-time, schedule sessions, and build
-6. Rate your collaborators after working together
+```sh
+node local-demo/start.cjs
 ```
 
----
+The launcher installs missing dependencies on first use, builds the frontend if necessary and starts Express, Socket.IO and an in-memory PostgreSQL database via PGlite. The first launch needs internet access for npm. Wait for the server address, then open [127.0.0.1:8080](http://127.0.0.1:8080). The server listens only on this machine. Use fictional data.
 
-## Features
+| Local demo account | Email | Demo password |
+| --- | --- | --- |
+| Aarav Patel | aarav.patel@example.com | password123 |
+| Priya Sharma | priya.sharma@example.com | password123 |
 
-| Feature | Description |
-|---|---|
-| **Smart Matching** | Auto-matched with users who have the skills you need and need the skills you have |
-| **Collab Board** | Post your project idea, list your skills and what you need, find co-builders |
-| **Real-time Chat** | Instant messaging via Socket.io with typing indicators and live presence |
-| **Live Presence** | See who is online right now across all users |
-| **Sessions** | Schedule collaboration sessions, accept/reject, mark complete |
-| **Ratings** | Rate collaborators after working together to build credibility |
-| **Leaderboard** | Top collaborators ranked by sessions completed and rating |
-| **Profile** | Showcase your skills, bio, location and collaboration history |
-| **AI Chatbot** | Built-in assistant to help you navigate the platform |
-| **Dark / Light Mode** | Full theme support across all pages |
-| **Authentication** | Register and login with JWT + OAuth (Google & GitHub) |
+1. Sign in as Aarav in a normal window. Use a private window for Priya so the two sessions stay separate.
+2. Open **Matches** and check which skills each person offers. Send a message, then open the other inbox to see the message and unread count.
+3. Request a future session. The recipient can accept it. Complete the accepted session to unlock feedback.
+4. In **Collab Board**, try requesting a spot on another person's project. Switch to its owner to review the request.
 
----
+Press **Ctrl+C** to stop. This demo resets its database and signing key on restart. Sign in again if needed. Run `node local-demo/start.cjs --build` after editing the frontend or reusing a build previously configured for another API.
 
-## Tech Stack
+## Try the browser demo
 
-### Frontend
+To run the UI without a database, build both frontends in the [skillswap](skillswap) directory.
 
-| Tech | Purpose |
-|---|---|
-| React 19 + TypeScript | Component-based UI with full type safety |
-| Vite 7 | Lightning-fast dev server and optimized builds |
-| Tailwind CSS v4 | Utility-first styling with custom animations |
-| Zustand | Lightweight global state management |
-| React Router v7 | Client-side routing |
-| Socket.io Client | Real-time bidirectional communication |
-| Shadcn/ui | Accessible, composable UI components |
-| Axios | HTTP client for REST API calls |
-
-### Backend
-
-| Tech | Purpose |
-|---|---|
-| Node.js + Express | REST API server |
-| Socket.io | WebSocket server for real-time events |
-| PostgreSQL (via `pg`) | Relational database |
-| JWT | Stateless authentication tokens |
-| Bcrypt | Secure password hashing |
-
-### Infrastructure
-
-| Service | Purpose |
-|---|---|
-| Vercel | Frontend hosting with automatic CI/CD |
-| Render | Backend hosting with PostgreSQL |
-
----
-
-## Real-time Architecture
-
-```
-User A (Browser)              Server (Socket.io)              User B (Browser)
-      |                               |                               |
-      |--- message:send ------------->|                               |
-      |                               |--- db.INSERT --------------->|
-      |<-- message:receive -----------|                               |
-      |                               |--- socket.to(B).emit() ----->|
-      |                               |                               |
-      |--- typing:start ------------->|--- socket.to(B).emit() ----->|
-      |--- user:online -------------->|--- io.emit(presence:update)->|
-```
-
-- Messages are saved to PostgreSQL and emitted to both users simultaneously
-- Typing indicators are forwarded to the recipient in real-time
-- Online presence is broadcast to all connected clients on connect/disconnect
-
----
-
-## Project Structure
-
-```
-SkillBridge/
-|-- skillswap/                    # Frontend (React + TypeScript)
-|   `-- src/
-|       |-- pages/                # Dashboard, Profile, Matches, Messages,
-|       |                         # Sessions, Ratings, Collabs, Leaderboard
-|       |-- components/
-|       |   |-- layout/           # AppLayout, AppSidebar
-|       |   `-- shared/           # UserAvatar, ChatBot, StarRating, etc.
-|       |-- services/             # API + Socket service files
-|       |-- store/                # Zustand stores (auth, app, presence)
-|       `-- types/                # TypeScript interfaces
-|
-`-- skillswap-backend/            # Backend (Node.js + Express + Socket.io)
-    |-- routes/                   # auth, skills, matches, sessions,
-    |                             # messages, ratings, collabs, leaderboard
-    |-- middleware/               # JWT auth middleware
-    |-- utils/                    # generateMatches helper
-    |-- schema.sql                # Full database schema
-    |-- seed.js                   # Demo data seeder
-    `-- index.js                  # Entry point with Socket.io server
-```
-
----
-
-## Getting Started (Local)
-
-### Prerequisites
-
-- Node.js v18+
-- PostgreSQL v14+
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/r4hul-s3thi/SkillBridge.git
-cd SkillBridge
-```
-
-### 2. Setup the Backend
-
-```bash
-cd skillswap-backend
-npm install
-```
-
-Create `.env` inside `skillswap-backend/`:
-
-```env
-PORT=8080
-DATABASE_URL=postgresql://postgres:your_password@localhost:5432/skillbridge
-JWT_SECRET=your_super_secret_key
-JWT_EXPIRES_IN=7d
-FRONTEND_URL=http://localhost:5173
-NODE_ENV=development
-```
-
-Start the backend (auto-creates tables and seeds demo data):
-
-```bash
-node index.js
-# PostgreSQL connected
-# Database tables ready
-# Server running on http://localhost:8080
-```
-
-### 3. Setup the Frontend
-
-```bash
+```sh
 cd skillswap
-npm install
+npm ci
+npm run build
+npm run preview
 ```
 
-Create `.env` inside `skillswap/`:
+Open [the preview](http://localhost:4173/preview/index.html) using the port printed by Vite. Pick one of three fictional profiles. Open the same address in a second tab **in the same browser profile**, choose another person and use **Messages**. Each tab keeps its identity in session storage. The tabs share local demo records and use BroadcastChannel for events. **Switch profile** returns to the chooser. **Reset sample data** clears the example records for that browser.
 
-```env
-VITE_API_URL=http://localhost:8080/api
+This mode uses the same React screens with a [local data adapter](skillswap/src/services/showcase.mjs). It cannot contact real members or establish a server session. Use the local server above to demonstrate the API and live sockets.
+
+## How it works
+
+| Feature | Implementation and design choice |
+| --- | --- |
+| Skill matching | [Matching logic](skillswap-backend/utils/generateMatches.js) compares offers with wants in both directions. It trims spaces, ignores case and counts each label once per direction. The displayed score is a heuristic capped at 99. Removing a skill refreshes recommendations while preserving existing connections. |
+| Chat and presence | [Socket.IO server](skillswap-backend/index.js) binds connections to a signed identity. [Messages](skillswap-backend/routes/messages.js) stores chat history and marks a conversation read only through the last incoming message shown. |
+| Session lifecycle | [Sessions](skillswap-backend/routes/sessions.js) checks the requesting user, recipient and previous status before approving a change. Repeating completion cannot award another session. |
+| Reviews | [Ratings](skillswap-backend/routes/ratings.js) requires a completed session with the other person and limits feedback to one review per direction for the pair. |
+| Collaboration | [The board](skillswap-backend/routes/collabs.js) separates public project posts from private join requests. The owner makes the decision. |
+| Help | [The assistant](skillswap-backend/routes/assistant.js) can use a server-side Gemini key. Without it or if the provider fails, the app uses built-in guidance. |
+
+React 19, TypeScript, Vite, Tailwind CSS and Zustand power the frontend. Express handles HTTP requests, PostgreSQL stores records, and Socket.IO delivers live events. The frontend loads feature screens on demand.
+
+## Development with persistent PostgreSQL
+
+Use a separate empty development database. Install dependencies with `npm ci` in each of `skillswap-backend` and `skillswap`. Create a local `skillswap-backend/.env` with your connection string and a randomly generated secret. Keep this file private.
+
+```dotenv
+PORT=8080
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/skillbridge_dev
+JWT_SECRET=REPLACE_WITH_A_LONG_RANDOM_VALUE
+JWT_EXPIRES_IN=7d
+NODE_ENV=development
+FRONTEND_URL=http://localhost:5173
 ```
 
-```bash
-npm run dev
-# Open http://localhost:5173
-```
+In `skillswap/.env.local`, set `VITE_API_URL=http://localhost:8080/api`. Run `npm run dev` in each directory in separate terminals. Visit the address printed by Vite. Check [API health](http://localhost:8080/api/health) if the page cannot connect.
 
----
+The optional assistant uses `GEMINI_API_KEY` and `GEMINI_MODEL` on the server. Choose a model enabled for your account. When enabled, the request to Google includes the question, offered skills and up to eight previous assistant-chat turns. Private conversations between members stay outside that request. The server limits assistant calls to ten per minute per user per process.
 
 ## Deployment
 
-### Backend → Render
+- **Backend** — Set the service root to `skillswap-backend`, install with `npm ci` and run `npm start`. Configure a PostgreSQL database with trusted TLS, a unique `JWT_SECRET`, `NODE_ENV=production` and the exact HTTPS frontend origin in `FRONTEND_URL`. The [Render blueprint](render.yaml) describes the services. Check your host's available plans before provisioning.
+- **Frontend** — Set the project root to `skillswap`. Build with `npm run build` and serve `dist`. Set `VITE_API_URL` to the HTTPS backend URL ending in `/api` **before building**. The default production value is `/api` for same-origin deployments. Forward Socket.IO traffic at `/socket.io/` and keep static files under `/preview/` ahead of SPA fallback routing.
+- **Existing data** — Back up the database first. Startup creates missing tables, widens older avatar columns when needed and adds read tracking. Empty development and test databases receive sample records. Production skips this step. Review any demo accounts from previous deployments before allowing real users.
+- **Scope** — Email and password sign-in is enabled. Social login and email recovery need a verified provider. Presence and rate limits are held in one process. Multi-instance deployments need shared state.
 
-1. Go to [render.com](https://render.com) → **New Web Service** → connect your GitHub repo
-2. Set **Root Directory** to `skillswap-backend`
-3. Build command: `npm install` | Start command: `npm start`
-4. Add environment variables:
+## Tests
 
-| Key | Value |
-|---|---|
-| `DATABASE_URL` | Render PostgreSQL connection string |
-| `JWT_SECRET` | A long random secret string |
-| `JWT_EXPIRES_IN` | `7d` |
-| `FRONTEND_URL` | Your Vercel frontend URL |
-| `NODE_ENV` | `production` |
+Run these from the repository root after installing the frontend and backend dependencies.
 
-### Frontend → Vercel
-
-1. Go to [vercel.com](https://vercel.com) → **New Project** → import your GitHub repo
-2. Set **Root Directory** to `skillswap`
-3. Add environment variable:
-
-| Key | Value |
-|---|---|
-| `VITE_API_URL` | `https://your-backend.onrender.com/api` |
-
-The `vercel.json` handles SPA routing automatically.
-
----
-
-## Demo Accounts
-
-> All accounts use password: **`password123`**
-
-| Name | Email | Skills |
-|---|---|---|
-| Aarav Patel | aarav.patel@example.com | React, JavaScript, Node.js |
-| Priya Sharma | priya.sharma@example.com | Figma, UI/UX Design |
-| Rahul Singh | rahul.singh@example.com | Java, Spring Boot |
-| Ananya Bose | ananya.bose@example.com | Python, Machine Learning, TensorFlow |
-| Vikram Desai | vikram.desai@example.com | Docker, Kubernetes, AWS |
-| Neha Reddy | neha.reddy@example.com | Vue, TypeScript |
-| Arjun Mehta | arjun.mehta@example.com | AWS, Cloud Architecture |
-| Rahul Sethi | rahul.sethi@example.com | React, Node.js, TypeScript |
-
----
-
-## API Reference
-
-<details>
-<summary><b>Auth</b></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/auth/register` | Register new user |
-| `POST` | `/api/auth/login` | Login with email & password |
-| `POST` | `/api/auth/oauth` | OAuth login (Google/GitHub) |
-| `PATCH` | `/api/auth/profile` | Update profile info |
-
-</details>
-
-<details>
-<summary><b>Core</b></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET/POST` | `/api/skills` | Get or add skills |
-| `DELETE` | `/api/skills/:id` | Remove a skill |
-| `GET` | `/api/matches` | Get skill-based matches |
-| `PATCH` | `/api/matches/:id` | Update match status |
-| `GET/POST` | `/api/sessions` | Get or create sessions |
-| `PATCH` | `/api/sessions/:id` | Update session status |
-| `GET` | `/api/messages/conversations` | Get all conversations |
-| `GET/POST` | `/api/messages/:userId` | Get thread / send message |
-| `GET/POST` | `/api/ratings` | Get or submit ratings |
-
-</details>
-
-<details>
-<summary><b>Collab Board</b></summary>
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET/POST` | `/api/collabs` | Get all or create collab posts |
-| `GET` | `/api/collabs/mine` | Get my collab posts |
-| `PATCH` | `/api/collabs/:id/status` | Open/close a post |
-| `DELETE` | `/api/collabs/:id` | Delete a post |
-| `GET/POST` | `/api/collabs/:id/requests` | Get or send join requests |
-| `PATCH` | `/api/collabs/requests/:id` | Accept/reject a request |
-| `GET` | `/api/leaderboard` | Get top collaborators by score |
-| `GET` | `/api/online-users` | Get currently online user IDs |
-
-</details>
-
-<details>
-<summary><b>Socket.io Events</b></summary>
-
-| Event | Direction | Payload | Description |
-|---|---|---|---|
-| `user:online` | Client → Server | `userId` | Register user as online |
-| `message:send` | Client → Server | `{ senderId, receiverId, message }` | Send a message |
-| `message:receive` | Server → Client | `{ id, senderId, receiverId, message, createdAt }` | Receive a message |
-| `typing:start` | Client → Server | `{ senderId, receiverId }` | User started typing |
-| `typing:stop` | Client → Server | `{ senderId, receiverId }` | User stopped typing |
-| `presence:update` | Server → All | `number[]` | Updated list of online user IDs |
-
-</details>
-
----
-
-## Leaderboard Scoring
-
-```
-Score = (Average Rating x 20) + Total Sessions Completed
+```sh
+node --test tests/assistant.test.cjs tests/showcase.test.mjs
 ```
 
-Complete more collaboration sessions and maintain a high rating to climb the leaderboard!
+For the integration suite, create a disposable, empty PostgreSQL database on localhost whose name ends in `_test`. Set `TEST_DATABASE_URL` to its connection URL. Leave port 18091 free.
 
----
-
-## Contributing
-
-Contributions are welcome!
-
-```bash
-git checkout -b feature/your-feature
-git commit -m "feat: add your feature"
-git push origin feature/your-feature
-# Open a Pull Request
+```sh
+node tests/integration.cjs
 ```
 
----
+The [integration suite](tests/integration.cjs) starts the real API, opens multiple socket connections and checks registration, profile updates, matching, delivery, history, permissions, reviews and the assistant fallback. The assistant unit test substitutes a local provider response and does not require a paid key.
 
-## License
-
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
-
----
-
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=120&section=footer&animation=twinkling" width="100%"/>
-
-<div align="center">
-
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=15&pause=1000&color=6366F1&center=true&vCenter=true&width=500&lines=Built+with+React+%2B+Node.js+%2B+Socket.io;Stop+building+alone.+Find+your+co-builder!" alt="Footer" />
-
-**[Star this repo](https://github.com/r4hul-s3thi/SkillBridge)** if you found it useful!
-
-[![GitHub followers](https://img.shields.io/github/followers/r4hul-s3thi?style=social)](https://github.com/r4hul-s3thi)
-[![GitHub stars](https://img.shields.io/github/stars/r4hul-s3thi/SkillBridge?style=social)](https://github.com/r4hul-s3thi/SkillBridge)
-
-</div>
+[MIT licence](LICENSE) · Rahul Sethi

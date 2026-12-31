@@ -6,14 +6,14 @@ async function migrate() {
   try {
     await db.query(`
       CREATE TABLE IF NOT EXISTS collab_posts (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         user_id INT NOT NULL,
         title VARCHAR(200) NOT NULL,
         description TEXT NOT NULL,
         skills_have TEXT NOT NULL,
         skills_needed TEXT NOT NULL,
         project_type VARCHAR(100),
-        status ENUM('open', 'closed') DEFAULT 'open',
+        status VARCHAR(10) DEFAULT 'open' CHECK (status IN ('open', 'closed')),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
@@ -22,15 +22,15 @@ async function migrate() {
 
     await db.query(`
       CREATE TABLE IF NOT EXISTS collab_requests (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         post_id INT NOT NULL,
         requester_id INT NOT NULL,
         message TEXT,
-        status ENUM('pending', 'accepted', 'rejected') DEFAULT 'pending',
+        status VARCHAR(10) DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (post_id) REFERENCES collab_posts(id) ON DELETE CASCADE,
         FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE,
-        UNIQUE KEY unique_request (post_id, requester_id)
+        UNIQUE (post_id, requester_id)
       )
     `);
     console.log('✅ collab_requests table ready');

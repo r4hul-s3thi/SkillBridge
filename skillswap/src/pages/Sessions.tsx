@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Calendar } from '@/components/ui/calendar';
+import { useAuthStore } from '@/store/authStore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,6 +30,7 @@ function SessionCard({ session, onAccept, onReject, onComplete }: {
   onReject?: (id: number) => void;
   onComplete?: (id: number) => void;
 }) {
+  const outgoing = session.requesterId === useAuthStore(s => s.user?.id);
   const cfg = statusConfig[session.status];
   const StatusIcon = cfg.icon;
 
@@ -65,7 +67,8 @@ function SessionCard({ session, onAccept, onReject, onComplete }: {
             </span>
           </div>
 
-          {session.status === 'pending' && onAccept && onReject && (
+          {session.status === 'pending' && outgoing && <p className="mt-3 text-sm text-muted-foreground">Waiting for {session.participant.name} to respond</p>}
+          {session.status === 'pending' && !outgoing && onAccept && onReject && (
             <div className="flex gap-2 mt-3">
               <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => onAccept(session.id)}>
                 <CheckCircle2 className="w-3.5 h-3.5 mr-1" />Accept
@@ -91,28 +94,42 @@ function SessionCard({ session, onAccept, onReject, onComplete }: {
 export default function Sessions() {
   const { sessions, setSessions, matches } = useAppStore();
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [startTime, setStartTime] = useState('');
+  const active = matches.filter(m => m.status === 'active');
+  const [booking, setBooking] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState({ matchId: '', topic: '', duration: '60' });
 
   const updateStatus = async (id: number, status: SessionStatus) => {
-    try { await sessionService.updateSessionStatus(id, status); } catch {}
-    setSessions(sessions.map((s) => (s.id === id ? { ...s, status } : s)));
+    try {
+      await sessionService.updateSessionStatus(id, status);
+      setSessions(useAppStore.getState().sessions.map((s) => (s.id === id ? { ...s, status } : s)));
+      toast.success('Session ' + status + '.');
+    } catch {
+      toast.error('Session update failed. Refresh and try again.');
+    }
   };
 
-  const handleAccept   = (id: number) => { updateStatus(id, 'accepted');  toast.success('Session accepted! 🎉'); };
-  const handleReject   = (id: number) => { updateStatus(id, 'rejected');  toast.info('Session rejected.'); };
-  const handleComplete = (id: number) => { updateStatus(id, 'completed'); toast.success('Session completed! 🎉'); };
+  const handleAccept = (id: number) => updateStatus(id, 'accepted');
+  const handleReject = (id: number) => updateStatus(id, 'rejected');
+  const handleComplete = (id: number) => updateStatus(id, 'completed');
 
   const handleSchedule = async () => {
-    if (!form.matchId || !form.topic || !selectedDate) { toast.error('Please fill in all fields'); return; }
-    const match = matches.find((m) => m.id === parseInt(form.matchId));
+    if (booking) return;
+    const selectedDate = new Date(startTime);
+    if (!form.matchId || !form.topic.trim() || !startTime || !Number.isFinite(+selectedDate)) { toast.error('Please fill in all fields'); return; }
+    if (+selectedDate <= Date.now()) { toast.error('Select a time in the future.'); return; }
+    const match = active.find((m) => m.id === parseInt(form.matchId));
     if (!match) return;
     try {
+      setBooking(true);
       const res = await sessionService.createSession(match.id, selectedDate.toISOString(), form.topic, parseInt(form.duration));
       setSessions([...sessions, res.data]);
     } catch {
-      setSessions([...sessions, { id: Date.now(), matchId: match.id, date: selectedDate.toISOString(), status: 'pending', participant: match.matchedUser, topic: form.topic, duration: parseInt(form.duration) }]);
-    }
+      toast.error('Your session could not be scheduled.');
+      return;
+    } finally { setBooking(false); }
+    setStartTime('');
     setDialogOpen(false);
     setForm({ matchId: '', topic: '', duration: '60' });
     toast.success('Session request sent!');
@@ -144,7 +161,12 @@ export default function Sessions() {
             <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{completed.filter(s => s.status === 'completed').length}</p>
             <p className="text-[11px] text-muted-foreground">Done</p>
           </div>
-          <Button size="sm" className="h-9 text-xs" onClick={() => setDialogOpen(true)}>
+          <Button size="sm" className="h-9 text-xs" onClick={() => {
+            const date = new Date(selectedDate || Date.now());
+            if (+date < Date.now()) date.setTime(Date.now() + 3600000);
+            setStartTime(format(date, "yyyy-MM-dd'T'HH:mm"));
+            setDialogOpen(true);
+          }}>
             <Plus className="w-3.5 h-3.5 mr-1.5" />Schedule
           </Button>
         </div>
@@ -220,7 +242,7 @@ export default function Sessions() {
               <Select value={form.matchId} onValueChange={(v) => setForm((p) => ({ ...p, matchId: v ?? '' }))}>
                 <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select a match" /></SelectTrigger>
                 <SelectContent>
-                  {matches.map((m) => (
+                  {active.map((m) => (
                     <SelectItem key={m.id} value={String(m.id)} className="text-sm">{m.matchedUser.name}</SelectItem>
                   ))}
                 </SelectContent>
@@ -242,15 +264,14 @@ export default function Sessions() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Date</Label>
-              <div className="flex justify-center border border-border/60 rounded-xl p-2">
-                <Calendar mode="single" selected={selectedDate} onSelect={setSelectedDate} />
-              </div>
+              <Label htmlFor="session-start" className="text-sm font-medium">Local date and time</Label>
+              <Input id="session-start" type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />
+              <p className="text-sm text-muted-foreground">{active.length ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Connect with someone in Matches before scheduling.'}</p>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={handleSchedule}>Schedule Session</Button>
+            <Button size="sm" disabled={booking || !active.length} onClick={handleSchedule}>Schedule Session</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

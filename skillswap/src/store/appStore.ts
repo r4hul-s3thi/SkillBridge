@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Skill, Match, Conversation, Session, Rating, MatchStatus } from '@/types';
 
 interface AppState {
@@ -39,6 +39,8 @@ export const useAppStore = create<AppState>()(
       setSessions: (sessions) => set({ sessions }),
       setRatings: (ratings) => set({ ratings }),
     }),
-    { name: 'skillbridge-app' }
+    import.meta.env.MODE === 'showcase' ?
+      { name:'sb-sample-app', storage: createJSONStorage(() => sessionStorage) } :
+      { name: 'skillbridge-app' }
   )
 );

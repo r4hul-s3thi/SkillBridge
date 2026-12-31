@@ -70,10 +70,12 @@ CREATE TABLE IF NOT EXISTS messages (
   sender_id   INT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   receiver_id INT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   message     TEXT      NOT NULL CHECK (char_length(message) > 0),
+  read_at     TIMESTAMP,
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK (sender_id <> receiver_id)
 );
 
+CREATE INDEX IF NOT EXISTS messages_inbox_idx ON messages (receiver_id, sender_id, id);
 CREATE INDEX IF NOT EXISTS idx_messages_sender   ON messages(sender_id);
 CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id);
 CREATE INDEX IF NOT EXISTS idx_messages_thread   ON messages(sender_id, receiver_id, created_at);
