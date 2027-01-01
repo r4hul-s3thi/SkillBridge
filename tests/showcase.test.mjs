@@ -25,7 +25,11 @@ test('two demo profiles exchange one message and clear only what was read',()=>{
 });
 test('sessions require peer acceptance and create just one review opportunity',()=>{
   const db=seed();
-  const session=dispatch(db,1,'post','/sessions',{matchId:12,topic:'React',date:new Date().toISOString(),duration:30});
+  const events=[];
+  const info={matchId:12,topic:'React',date:new Date(Date.now()+3600000).toISOString(),duration:30};
+  assert.throws(()=>dispatch(db,1,'post','/sessions',{...info,date:'2020-01-01'}));
+  const session=dispatch(db,1,'post','/sessions',info,(...event)=>events.push(event));
+  assert.deepEqual(events,[['sessions:changed',{id:session.id},[1,2]]]);
   const change=(uid,status)=>dispatch(db,uid,'patch','/sessions/'+session.id,{status});
   const rate=()=>dispatch(db,1,'post','/ratings',{toUserId:2,rating:5});
   assert.throws(()=>change(1,'accepted'));assert.throws(rate);

@@ -13,6 +13,10 @@ Install Node.js 22.12+ and run `npm ci` in this folder. Start the API with the [
 | `npm run build:showcase` | Rebuilds only the sample app. Set `VITE_RETURN_LABEL` to customise the link to its parent directory. |
 | `npm run lint` | Runs ESLint on the source tree. |
 
+## Calendar and live updates
+
+[Sessions](src/pages/Sessions.tsx) displays local dates and exports confirmed bookings through the [iCalendar writer](src/services/calendar.mjs). [AppLayout](src/components/layout/AppLayout.tsx) listens for session and inbox updates and refreshes on reconnect. See the [two-tab walkthrough](../README.md#try-one-exchange-in-two-minutes).
+
 ## Where to start
 
 - [App routes](src/App.tsx) choose browser history for the connected app and hash routing for the portable demo.

@@ -83,15 +83,20 @@ export function dispatch(db, uid, method, url, input={}, emit=()=>{}) {
     case 'sessions':
       if(method==='get')return db.sessions.filter(mine).map(format);
       if(method==='post'){
+        test(Date.parse(input.date)>Date.now(), 'Select a start time in the future.');
+        test(input.topic?.trim() && input.topic.length<=150, 'Enter a topic of up to 150 characters.');
         const match=matches().find(m=>m.id===input.matchId&&m.status==='active');
         test(match,'Connect first in Matches.');
         const s={...input,id:id(),requesterId:uid,participantId:match.matchedUser.id,status:'pending'};
-        db.sessions.unshift(s);return format(s);
+        db.sessions.unshift(s);
+        emit('sessions:changed',{id:s.id},[uid,s.participantId]);
+        return format(s);
       }
       {const s=db.sessions.find(x=>x.id===num&&mine(x));
        test(s&&((s.status==='pending'&&s.participantId===uid&&['accepted','rejected'].includes(input.status))||
          (s.status==='accepted'&&input.status==='completed')));
        s.status=input.status;
+       emit('sessions:changed',{id:s.id},[s.requesterId,s.participantId]);
        if(s.status==='completed'){user(s.requesterId).totalSessions++;user(s.participantId).totalSessions++;}
        return format(s);}
     case 'ratings':

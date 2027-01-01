@@ -2,10 +2,16 @@ const router = require('express').Router();
 const db = require('../db');
 const auth = require('../middleware/auth');
 
+// Both participants refresh from their own authenticated view. No topic travels over the socket.
+function changed(req, session) {
+  req.app.get('io').to('user:' + session.requester_id).to('user:' + session.participant_id)
+    .emit('sessions:changed', { id: session.id });
+}
+
 router.get('/', auth, async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT s.*,
+      `SELECT s.*, s.date AT TIME ZONE 'UTC' AS begins_at,
         u.id as pu_id, u.name as pu_name, u.email as pu_email,
         u.avatar as pu_avatar, u.rating as pu_rating, u.total_sessions as pu_total_sessions
        FROM sessions s
@@ -19,7 +25,7 @@ router.get('/', auth, async (req, res) => {
       id: r.id,
       matchId: r.match_id,
       requesterId: r.requester_id,
-      date: r.date,
+      date: r.begins_at,
       status: r.status,
       topic: r.topic,
       duration: r.duration,
@@ -39,7 +45,10 @@ router.get('/', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   const { matchId, date, topic, duration } = req.body;
-  if (!Number.isInteger(matchId) || !Number.isFinite(Date.parse(date)) ||
+  if (typeof date !== 'string' || !/(Z|[+-]\d{2}:\d{2})$/i.test(date) ||
+      !Number.isFinite(Date.parse(date)) || Date.parse(date) <= Date.now())
+    return res.status(400).json({ message: 'Select a start time in the future.' });
+  if (!Number.isInteger(matchId) ||
       typeof topic !== 'string' || !topic.trim() || topic.length > 150 ||
       ![30,45,60,90,120].includes(duration ?? 60))
     return res.status(400).json({ message: 'matchId, date and topic are required' });
@@ -54,18 +63,19 @@ router.post('/', auth, async (req, res) => {
 
     const result = await db.query(
       `INSERT INTO sessions (match_id, requester_id, participant_id, topic, date, duration)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [matchId, req.user.id, participantId, topic, date, duration || 60]
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *, date AT TIME ZONE 'UTC' AS begins_at`,
+      [matchId, req.user.id, participantId, topic.trim(), new Date(date).toISOString(), duration || 60]
     );
 
     const s = result.rows[0];
     const userResult = await db.query('SELECT * FROM users WHERE id = $1', [participantId]);
     const u = userResult.rows[0];
+    changed(req, s);
     res.status(201).json({
       id: s.id,
       matchId: s.match_id,
       requesterId: s.requester_id,
-      date: s.date,
+      date: s.begins_at,
       status: s.status,
       topic: s.topic,
       duration: s.duration,
@@ -90,7 +100,7 @@ router.patch('/:id', auth, async (req, res) => {
         WHERE id = $2 AND $3 IN (requester_id, participant_id)
           AND ((status = 'pending' AND participant_id = $3 AND $1 IN ('accepted','rejected'))
             OR (status = 'accepted' AND $1 = 'completed'))
-        RETURNING requester_id, participant_id, status
+        RETURNING id, requester_id, participant_id, status
       ), counted AS (
         UPDATE users u SET total_sessions = u.total_sessions + 1
         FROM changed c WHERE c.status = 'completed' AND u.id IN (c.requester_id, c.participant_id)
@@ -98,6 +108,7 @@ router.patch('/:id', auth, async (req, res) => {
       [status, req.params.id, req.user.id]
     );
     if (!result.rowCount) return res.status(409).json({ message: 'This action is unavailable. Refresh the session and check its status.' });
+    changed(req, result.rows[0]);
     res.json({ message: 'Session updated' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

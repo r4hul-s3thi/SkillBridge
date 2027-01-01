@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CalendarClock, CheckCircle2, XCircle, Clock, Plus, Video, Timer } from 'lucide-react';
+import { downloadCalendar } from '@/services/calendar.mjs';
+import { CalendarClock, CheckCircle2, XCircle, Clock, Plus, CalendarPlus, Timer } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -79,9 +80,15 @@ function SessionCard({ session, onAccept, onReject, onComplete }: {
             </div>
           )}
           {session.status === 'accepted' && onComplete && (
-            <div className="flex gap-2 mt-3">
-              <Button size="sm" className="h-7 text-xs" onClick={() => onComplete(session.id)}>
-                <Video className="w-3.5 h-3.5 mr-1" />Mark Complete
+            <div className="flex flex-wrap gap-2 mt-3">
+              <Button size="sm" variant="outline" title="Download an .ics file with the session topic, partner and time" onClick={() => {
+                try { downloadCalendar(session); }
+                catch { toast.error('Check the session time and try again.'); }
+              }}>
+                <CalendarPlus className="w-3.5 h-3.5 mr-1" />Add to calendar
+              </Button>
+              <Button size="sm" onClick={() => onComplete(session.id)}>
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />Mark Complete
               </Button>
             </div>
           )}
@@ -124,9 +131,11 @@ export default function Sessions() {
     try {
       setBooking(true);
       const res = await sessionService.createSession(match.id, selectedDate.toISOString(), form.topic, parseInt(form.duration));
-      setSessions([...sessions, res.data]);
-    } catch {
-      toast.error('Your session could not be scheduled.');
+      const current = useAppStore.getState().sessions;
+      if (!current.some(s => s.id === res.data.id)) setSessions([res.data, ...current]);
+    } catch (error) {
+      const detail = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
+      toast.error(detail || 'Your session could not be scheduled.');
       return;
     } finally { setBooking(false); }
     setStartTime('');
@@ -135,7 +144,8 @@ export default function Sessions() {
     toast.success('Session request sent!');
   };
 
-  const upcoming  = sessions.filter((s) => s.status === 'pending' || s.status === 'accepted');
+  const upcoming = sessions.filter(s => s.status === 'pending' || s.status === 'accepted')
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const completed = sessions.filter((s) => s.status === 'completed' || s.status === 'rejected');
   const sessionDates = sessions.map((s) => new Date(s.date));
 
@@ -150,7 +160,7 @@ export default function Sessions() {
             </div>
             Sessions
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Schedule and manage your collaboration sessions.</p>
+          <p className="text-sm text-muted-foreground mt-1">Times are shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Download confirmed sessions as calendar files.</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div className="text-center px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-200/50 dark:border-amber-800/30">

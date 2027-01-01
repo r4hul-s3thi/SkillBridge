@@ -4,6 +4,22 @@
 
 [Open the live browser demo](https://skill-bridge-5g45.vercel.app/preview/index.html) · [Quick start](#run-the-app-locally) · [Browser demo](#try-the-browser-demo) · [How it works](#how-it-works) · [Deployment](#deployment) · [Tests](#tests)
 
+## Try one exchange in two minutes
+
+1. Open the [sample app](https://skill-bridge-5g45.vercel.app/preview/index.html) in two tabs of the same browser. Pick **Aarav** and **Priya**.
+2. In **Messages**, choose the other person in each tab. Send a short message and watch it arrive.
+3. As Aarav, open **Sessions → Schedule** and choose Priya. Pick a future time and enter a topic.
+4. Accept the request in Priya’s tab. Both calendars update. Choose **Add to calendar** to download an iCalendar file.
+5. Mark the session complete to unlock a peer review.
+
+The [connected app](https://skill-bridge-5g45.vercel.app/) uses a separate account and PostgreSQL. [Check API health](https://skillswap-backend-r27s.onrender.com/api/health) if sign-in is slow.
+
+| Where to try it | Identity | Data and transport |
+| --- | --- | --- |
+| Browser demo | Three sample profiles | Browser storage and cross-tab events |
+| Local server | Disposable example accounts | PGlite and Socket.IO |
+| Hosted app | Your registered account | PostgreSQL and Socket.IO |
+
 ## Run the app locally
 
 Install **Node.js 22.12+ with npm**. From the repository root run the following, or double-click **Start-Demo.cmd** on Windows.
@@ -54,6 +70,12 @@ This mode uses the same React screens with a [local data adapter](skillswap/src/
 
 React 19, TypeScript, Vite, Tailwind CSS and Zustand power the frontend. Express handles HTTP requests, PostgreSQL stores records, and Socket.IO delivers live events. The frontend loads feature screens on demand.
 
+## Scheduling across time zones
+
+A time entered as 12 noon in Kolkata represents 06:30 UTC. The API checks the time, stores it in UTC and returns the same instant to both members. Each screen displays local time. A session change sends an ID to the participants, who reload their own session details. Focus and periodic refresh cover missed updates.
+
+The [calendar exporter](skillswap/src/services/calendar.mjs) includes the topic, partner name, start and end in a private `.ics` file. Importing it adds a snapshot. It sends no invitations and does not sync later edits.
+
 ## Development with persistent PostgreSQL
 
 Use a separate empty development database. Install dependencies with `npm ci` in each of `skillswap-backend` and `skillswap`. Create a local `skillswap-backend/.env` with your connection string and a randomly generated secret. Keep this file private.
@@ -83,7 +105,7 @@ The optional assistant uses `GEMINI_API_KEY` and `GEMINI_MODEL` on the server. C
 Run these from the repository root after installing the frontend and backend dependencies.
 
 ```sh
-node --test tests/assistant.test.cjs tests/showcase.test.mjs tests/database-options.test.cjs
+node --test tests/assistant.test.cjs tests/showcase.test.mjs tests/database-options.test.cjs tests/calendar.test.mjs
 ```
 
 For the integration suite, create a disposable, empty PostgreSQL database on localhost whose name ends in `_test`. Set `TEST_DATABASE_URL` to its connection URL. Leave port 18091 free.

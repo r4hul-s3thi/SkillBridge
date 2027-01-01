@@ -11,6 +11,7 @@ import { useEffect, useState, Suspense } from "react"
 import { useAppStore } from "@/store/appStore"
 import { skillService } from "@/services/skillService"
 import { matchService } from "@/services/matchService"
+import { socketService } from "@/services/socketService"
 import { sessionService } from "@/services/sessionService"
 import { messageService } from "@/services/messageService"
 import { ratingService } from "@/services/ratingService"
@@ -62,17 +63,40 @@ export function AppLayout() {
 
   useEffect(() => {
     if (!isAuthenticated) return
+    if (loading) return
+    const socket = socketService.getSocket()
     let active = true
-    const sync = () => {
+    let revision = 0
+    const refreshSessions = () => {
       if (document.hidden) return
-      sessionService.getSessions().then(res => { if (active) setSessions(res.data) }).catch(() => {})
-      if (pathname !== '/messages')
-        messageService.getConversations().then(res => { if (active) setConversations(res.data) }).catch(() => {})
+      const request = ++revision
+      sessionService.getSessions().then(res => {
+        if (active && request === revision) setSessions(res.data)
+      }).catch(() => {})
     }
+    const conversations = () => {
+      if (document.hidden || pathname === '/messages') return
+      messageService.getConversations().then(res => { if (active) setConversations(res.data) }).catch(() => {})
+    }
+    const sync = () => { refreshSessions(); conversations() }
     const interval = window.setInterval(sync, 30000)
+    socket?.on('connect', sync)
+    socket?.on('sessions:changed', refreshSessions)
+    socket?.on('message:receive', conversations)
+    socket?.on('inbox:read', conversations)
     window.addEventListener('focus', sync)
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus',sync) }
-  }, [isAuthenticated, pathname, setConversations, setSessions])
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      active = false
+      socket?.off('connect', sync)
+      socket?.off('sessions:changed', refreshSessions)
+      socket?.off('message:receive', conversations)
+      socket?.off('inbox:read', conversations)
+      window.clearInterval(interval)
+      window.removeEventListener('focus',sync)
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [isAuthenticated, loading, pathname, setConversations, setSessions])
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
   }
